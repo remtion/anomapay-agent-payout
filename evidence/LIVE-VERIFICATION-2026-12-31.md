@@ -28,3 +28,18 @@
 - `npm run check` → **37/37 passed** (`evidence/anoma-sdk-check.json`)
 - `npm test` → **40/40 passed**
 - `npm run benchmark` (re-measured 2026-12-31 08:13 KST) → `data/benchmark-10-scenarios.json` + `site/data/benchmark-10-scenarios.json`
+
+---
+
+# Second deployment — Astra 41 P0/P1 fixes (2026-12-31 08:39 KST)
+
+- **Commit deployed:** `8a26fe5` — *Fix validation reset + virtual-payer PREVIEW callout (Astra 41 P0/P1)* · <https://github.com/remtion/anomapay-agent-payout/commit/8a26fe5>
+- **Deployment ID:** `300c1ab8-c071-4002-a92d-f1bfa6c5d094` · deployment URL <https://300c1ab8.agent-payout.pages.dev> · production · **<https://agent-payout.pages.dev/>**
+- **Fix P0** — `resetOutput()` clears the previous payout request + profile + simulation (`#demo-output`) whenever the Pay Address validation input changes (`input` event) or `Validate` fails (`INVALID`).
+- **Fix P1** — on the virtual preview payer path the fit callout reads **`PREVIEW · Virtual payer accepts this demo route. No funds move.`** (class `callout preview`); the `UNCONFIRMED` badge is not rendered there.
+- **Live smoke** (`scripts/browser_smoke.py https://agent-payout.pages.dev/ evidence/screenshots-live`) — **all assertions PASS, console errors 0**:
+  - Repro order exactly: `Preview the allowed path` → `Generate payout request` → `Run demo payout` → type `invalid-test-41` → `Validate` → request text no longer contains `PREVIEW ONLY`, `#demo-output` hidden and empty, Copy message / Copy JSON / Download disabled.
+  - `fit-callout` for the virtual payer: **no `UNCONFIRMED`**, shows `PREVIEW · Virtual payer accepts this demo route. No funds move.` (class `callout preview`).
+  - Earlier guard checks still PASS: Taskmarket · USDC on Base → BLOCKED (buttons disabled); BotHire → UNCONFIRMED; demo seed → 4G8YcBa…; platform change clears Pay Address; sessionStorage OFF.
+- **Screenshots:** `evidence/screenshots-live/12-preview-virtual-payer-callout.png` (PREVIEW callout, no UNCONFIRMED), `13-invalid-cleared-output.png` (after invalid Validate), `14-after-invalid-step3.png` (request cleared, buttons disabled).
+- **Local checks after the patch:** `npm run check` → **39/39 passed** · `npm test` → **42/42 passed**.
