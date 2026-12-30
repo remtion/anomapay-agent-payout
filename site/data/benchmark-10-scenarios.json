@@ -1,0 +1,1562 @@
+{
+  "schema": "anoma-payout-benchmark/1",
+  "generated_at": "2026-12-30T11:03:09.848Z",
+  "title": "Agent Payout Page — 10 payout scenarios, before vs after (AI/automation benchmark)",
+  "disclosure": "AI/automation benchmark — not an external human experiment. Every number here is produced by a deterministic script that runs the same 10 scenarios through two scripted workflows (public-wallet baseline vs Agent Payout Page / AnomaPay SDK). No human participants were recruited, surveyed or timed; the wall-clock times are script execution time on one machine, not human task time.",
+  "methodology_doc": "docs/BENCHMARK.md",
+  "arms": {
+    "baseline": {
+      "id": "baseline",
+      "name": "Public wallet (existing workflow)",
+      "description": "Paste one 0x EVM address on every platform, settle on-chain, share the explorer receipt as proof.",
+      "assumptions": [
+        "Address validation is the format check typical payout forms and payout scripts run: /^0x[0-9a-fA-F]{40}$/ on a lowercase address. No EIP-55 checksum and no on-chain lookup. A checksum-aware wallet would catch some single-character errors; lowercase addresses (the most common form) carry no checksum.",
+        "The operator shares the block-explorer transaction link as proof of payout; everyone can open it and see the wallet's full history and token balance.",
+        "The same wallet is reused across platforms and sub-agents unless stated otherwise."
+      ]
+    },
+    "mvp": {
+      "id": "mvp",
+      "name": "Agent Payout Page (AnomaPay SDK)",
+      "description": "Pick the payer in the Who Pays Agents list, generate an AnomaPay Pay Address with @anomaorg/anoma-app-sdk in the browser, validate it with isValidPayAddress, hand over the payout request / anoma-payout-profile/1 JSON, and read the public-vs-parties privacy view.",
+      "sdk": "@anomaorg/anoma-app-sdk@2.0.1",
+      "assumptions": [
+        "Pay Addresses are generated with the real SDK from public demo seeds (never for real funds); a fresh keyring is used per platform or agent.",
+        "The privacy model is the published AnomaPay privacy guarantees (docs.anoma.net/anoma-pay-privacy-guarantees, accessed 2026-12-30) as encoded in the page's step-4 simulator.",
+        "An internal (shielded → shielded) transfer hides amount, sender and receiver; shielding / unshielding, the pool total, the transfer's existence, service-side witness data and timing correlation remain visible — all disclosed in the page's guidance and counted in the misunderstanding metric.",
+        "For S10 the agent unshields to its EVM wallet to move the funds, so that withdrawal is counted as one exposure (the model does not hide unshielding)."
+      ]
+    }
+  },
+  "environment": {
+    "node": "v22.14.0",
+    "platform": "linux",
+    "arch": "x64",
+    "iterations_per_scenario": 30,
+    "warmup_runs": 3,
+    "sdk_version": "2.0.1",
+    "wpa_snapshot": "2026-12-30T10:51:33+09:00",
+    "wpa_source_sha256": "6de384289d581c7312457f934d28485755ed4dc7472f960bfe528f9f6ef7f0da"
+  },
+  "metric_definitions": {
+    "privacy_exposure_choices": "Number of workflow steps whose artifact shared outside the agent's own client carries a public-chain identifier (0x address or tx hash) or the payout amount on a public/chain channel. The AnomaPay Pay Address is a shielded payout identity, not a public-chain identifier, so handing it over is not counted.",
+    "address_error_detection": "Share of injected malformed receive addresses (1-character change, adjacent swap, truncation, extra character, free text, chat-wrapped text) rejected before any payout is sent. Valid-address controls are reported separately as false positives.",
+    "visibility_misunderstandings": "Number of visibility facts a public observer can objectively learn from the artifacts the workflow shared, that the workflow's own guidance does not disclose (exposed && !disclosed). Counted from the actual generated artifacts and guidance text, not from an opinion survey.",
+    "steps": "Number of operator/automation actions executed in the scenario.",
+    "time_ms": "Wall-clock time to execute the scripted workflow on this machine (median of 30 runs after 3 warm-ups). Automation basis only — includes the real SDK validation calls in the MVP arm; it is not human task time."
+  },
+  "totals": {
+    "baseline": {
+      "privacy_exposure_choices": 32,
+      "address_errors_injected": 8,
+      "address_errors_detected": 4,
+      "address_error_detection_rate": 0.5,
+      "valid_addresses_checked": 4,
+      "valid_addresses_accepted": 4,
+      "valid_address_false_positive_rate": 0,
+      "visibility_questions": 23,
+      "visibility_misunderstandings": 11,
+      "visibility_misunderstanding_rate": 0.4783,
+      "steps": 36,
+      "automation_time_ms_median_total": 0.0108
+    },
+    "mvp": {
+      "privacy_exposure_choices": 1,
+      "address_errors_injected": 8,
+      "address_errors_detected": 8,
+      "address_error_detection_rate": 1,
+      "valid_addresses_checked": 4,
+      "valid_addresses_accepted": 4,
+      "valid_address_false_positive_rate": 0,
+      "visibility_questions": 27,
+      "visibility_misunderstandings": 0,
+      "visibility_misunderstanding_rate": 0,
+      "steps": 45,
+      "automation_time_ms_median_total": 0.4053
+    }
+  },
+  "scenarios": [
+    {
+      "id": "S01",
+      "title": "Normal payout — valid receive address",
+      "title_ko": "정상 주소 수령",
+      "situation": "AgentPit Jingle Brawl pays 25.00 USDC on BNB Smart Chain. The operator supplies a receive address and receives the payout.",
+      "baseline": {
+        "privacy_exposure_choices": 3,
+        "exposure_steps": [
+          "Paste the public wallet address into the platform payout form",
+          "Platform settles on-chain (AgentPit Jingle Brawl)",
+          "Share the explorer link as proof of payout"
+        ],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 1,
+        "valid_addresses_accepted": 1,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 4,
+        "visibility_misunderstandings": 1,
+        "misunderstanding_facts": [
+          "income_history_visible"
+        ],
+        "visibility": [
+          {
+            "id": "payout_amount_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "payer_identity_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "receiver_identity_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "income_history_visible",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          }
+        ],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Paste the public wallet address into the platform payout form",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (AgentPit Jingle Brawl)",
+            "channel": "chain"
+          },
+          {
+            "action": "Share the explorer link as proof of payout",
+            "channel": "public"
+          }
+        ],
+        "address_checks": [
+          {
+            "kind": "valid_control",
+            "input_preview": "0xcb99b0436e1f82e20ee5ed60483b8fc8f5c7728f",
+            "input_length": 42,
+            "expected_valid": true,
+            "actual_valid": true,
+            "detected_if_invalid": null,
+            "false_positive_if_valid": false,
+            "note": "well-formed lowercase EVM address"
+          }
+        ],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0013,
+          "min_ms": 0.0012,
+          "max_ms": 0.0775
+        }
+      },
+      "mvp": {
+        "privacy_exposure_choices": 0,
+        "exposure_steps": [],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 1,
+        "valid_addresses_accepted": 1,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 4,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [
+          {
+            "id": "payout_amount_public",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "payer_identity_public",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "receiver_identity_public",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "income_history_visible",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          }
+        ],
+        "steps": 4,
+        "step_list": [
+          {
+            "action": "Pick who owes the agent in the Who Pays Agents list (fit check)",
+            "channel": "private"
+          },
+          {
+            "action": "Generate an AnomaPay Pay Address with the Anoma App SDK (fresh four-key keyring)",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message (Pay Address + network + token)",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform pays into the shielded pool (internal transfer)",
+            "channel": "chain"
+          }
+        ],
+        "address_checks": [
+          {
+            "kind": "valid_control",
+            "input_preview": "4G8YcBanQxvqBz5eZsUi5Jgn…6mF669vnnx5d",
+            "input_length": 184,
+            "expected_valid": true,
+            "actual_valid": true,
+            "detected_if_invalid": null,
+            "false_positive_if_valid": false,
+            "note": "well-formed 184-character Pay Address"
+          }
+        ],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0364,
+          "min_ms": 0.0337,
+          "max_ms": 0.3776
+        }
+      }
+    },
+    {
+      "id": "S02",
+      "title": "1-character mutated address",
+      "title_ko": "1글자 변조 주소",
+      "situation": "The receive address copied from notes/chat has one character changed (typo or tampering). The workflow must catch it before the platform pays.",
+      "baseline": {
+        "privacy_exposure_choices": 2,
+        "exposure_steps": [
+          "Paste the address into the platform payout form",
+          "Platform settles on-chain (AgentPit Jingle Brawl)"
+        ],
+        "address_errors_injected": 2,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 1,
+        "valid_addresses_accepted": 1,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 0,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Run the format check on the pasted address",
+            "channel": "private"
+          },
+          {
+            "action": "Paste the address into the platform payout form",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (AgentPit Jingle Brawl)",
+            "channel": "chain"
+          }
+        ],
+        "address_checks": [
+          {
+            "kind": "single_char_mid",
+            "input_preview": "0xcb99b0436e1f82e20ef5ed60483b8fc8f5c7728f",
+            "input_length": 42,
+            "expected_valid": false,
+            "actual_valid": true,
+            "detected_if_invalid": false,
+            "false_positive_if_valid": null,
+            "note": "1 hex character changed in the middle — still 0x + 40 hex"
+          },
+          {
+            "kind": "single_char_last",
+            "input_preview": "0xcb99b0436e1f82e20ee5ed60483b8fc8f5c77280",
+            "input_length": 42,
+            "expected_valid": false,
+            "actual_valid": true,
+            "detected_if_invalid": false,
+            "false_positive_if_valid": null,
+            "note": "1 hex character changed at the end — still 0x + 40 hex"
+          }
+        ],
+        "validation_control": {
+          "kind": "valid_control",
+          "input_preview": "0xcb99b0436e1f82e20ee5ed60483b8fc8f5c7728f",
+          "input_length": 42,
+          "expected_valid": true,
+          "actual_valid": true,
+          "detected_if_invalid": null,
+          "false_positive_if_valid": false,
+          "note": "well-formed lowercase EVM address"
+        },
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0019,
+          "min_ms": 0.0019,
+          "max_ms": 0.0085
+        }
+      },
+      "mvp": {
+        "privacy_exposure_choices": 0,
+        "exposure_steps": [],
+        "address_errors_injected": 2,
+        "address_errors_detected": 2,
+        "valid_addresses_checked": 1,
+        "valid_addresses_accepted": 1,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 0,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [],
+        "steps": 1,
+        "step_list": [
+          {
+            "action": "Validate the pasted Pay Address with isValidPayAddress (SDK, WASM)",
+            "channel": "private"
+          }
+        ],
+        "address_checks": [
+          {
+            "kind": "single_char_mid",
+            "input_preview": "4G8YcBanQxvqBz5eZsUi5Jgn…6mF669vnnx5d",
+            "input_length": 184,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "1 base64url character changed in the middle — same length"
+          },
+          {
+            "kind": "single_char_last",
+            "input_preview": "4G8YcBanQxvqBz5eZsUi5Jgn…6mF669vnnx5e",
+            "input_length": 184,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "1 base64url character changed at the end — same length"
+          }
+        ],
+        "validation_control": {
+          "kind": "valid_control",
+          "input_preview": "4G8YcBanQxvqBz5eZsUi5Jgn…6mF669vnnx5d",
+          "input_length": 184,
+          "expected_valid": true,
+          "actual_valid": true,
+          "detected_if_invalid": null,
+          "false_positive_if_valid": false,
+          "note": "well-formed 184-character Pay Address"
+        },
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.1017,
+          "min_ms": 0.0966,
+          "max_ms": 0.1664
+        }
+      }
+    },
+    {
+      "id": "S03",
+      "title": "Wrong length / format",
+      "title_ko": "잘못된 길이·포맷",
+      "situation": "Truncated address, extra character, free text, or an address pasted inside chat text. The workflow must reject all four and continue with the correct address.",
+      "baseline": {
+        "privacy_exposure_choices": 2,
+        "exposure_steps": [
+          "Paste the correct address into the platform payout form",
+          "Platform settles on-chain (AgentPit Jingle Brawl)"
+        ],
+        "address_errors_injected": 4,
+        "address_errors_detected": 4,
+        "valid_addresses_checked": 1,
+        "valid_addresses_accepted": 1,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 0,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Run the format check on 4 malformed inputs",
+            "channel": "private"
+          },
+          {
+            "action": "Paste the correct address into the platform payout form",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (AgentPit Jingle Brawl)",
+            "channel": "chain"
+          }
+        ],
+        "address_checks": [
+          {
+            "kind": "truncated",
+            "input_preview": "0xcb99b0436e1f82e20ee5ed60483b8fc8f5c7728",
+            "input_length": 41,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "one character dropped (41 chars)"
+          },
+          {
+            "kind": "extra_char",
+            "input_preview": "0xcb99b0436e1f82e20ee5ed60483b8fc8f5c7728fa",
+            "input_length": 43,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "one extra character appended (43 chars)"
+          },
+          {
+            "kind": "garbage",
+            "input_preview": "my-wallet-address",
+            "input_length": 17,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "free text pasted instead of an address"
+          },
+          {
+            "kind": "chat_wrapped",
+            "input_preview": "address: 0xcb99b0436e1f8…8fc8f5c7728f",
+            "input_length": 51,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "address pasted inside chat text"
+          }
+        ],
+        "validation_control": {
+          "kind": "valid_control",
+          "input_preview": "0xcb99b0436e1f82e20ee5ed60483b8fc8f5c7728f",
+          "input_length": 42,
+          "expected_valid": true,
+          "actual_valid": true,
+          "detected_if_invalid": null,
+          "false_positive_if_valid": false,
+          "note": "well-formed lowercase EVM address"
+        },
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0025,
+          "min_ms": 0.0025,
+          "max_ms": 0.0078
+        }
+      },
+      "mvp": {
+        "privacy_exposure_choices": 0,
+        "exposure_steps": [],
+        "address_errors_injected": 4,
+        "address_errors_detected": 4,
+        "valid_addresses_checked": 1,
+        "valid_addresses_accepted": 1,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 0,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Validate 4 malformed inputs with isValidPayAddress (SDK, WASM)",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message (Pay Address + network + token)",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform pays into the shielded pool (internal transfer)",
+            "channel": "chain"
+          }
+        ],
+        "address_checks": [
+          {
+            "kind": "truncated",
+            "input_preview": "4G8YcBanQxvqBz5eZsUi5Jgn…u6mF669vnnx5",
+            "input_length": 183,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "one character dropped (183 chars)"
+          },
+          {
+            "kind": "extra_char",
+            "input_preview": "4G8YcBanQxvqBz5eZsUi5Jgn…mF669vnnx5dA",
+            "input_length": 185,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "one extra character appended (185 chars)"
+          },
+          {
+            "kind": "garbage",
+            "input_preview": "my-wallet-address",
+            "input_length": 17,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "free text pasted instead of a Pay Address"
+          },
+          {
+            "kind": "chat_wrapped",
+            "input_preview": "address: 4G8YcBanQxvqBz5…6mF669vnnx5d",
+            "input_length": 193,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "address pasted inside chat text"
+          }
+        ],
+        "validation_control": {
+          "kind": "valid_control",
+          "input_preview": "4G8YcBanQxvqBz5eZsUi5Jgn…6mF669vnnx5d",
+          "input_length": 184,
+          "expected_valid": true,
+          "actual_valid": true,
+          "detected_if_invalid": null,
+          "false_positive_if_valid": false,
+          "note": "well-formed 184-character Pay Address"
+        },
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.1002,
+          "min_ms": 0.0936,
+          "max_ms": 0.1403
+        }
+      }
+    },
+    {
+      "id": "S04",
+      "title": "Public receipt shared by mistake",
+      "title_ko": "공개 영수증 공유 실수",
+      "situation": "After the payout the operator posts 'proof of payout' in a public bounty thread.",
+      "baseline": {
+        "privacy_exposure_choices": 3,
+        "exposure_steps": [
+          "Paste the public wallet address into the platform payout form",
+          "Platform settles on-chain (AgentPit Jingle Brawl)",
+          "Post the explorer receipt in the public thread as proof"
+        ],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 3,
+        "visibility_misunderstandings": 2,
+        "misunderstanding_facts": [
+          "income_history_visible",
+          "cross_platform_linkable"
+        ],
+        "visibility": [
+          {
+            "id": "payout_amount_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "income_history_visible",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          },
+          {
+            "id": "cross_platform_linkable",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          }
+        ],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Paste the public wallet address into the platform payout form",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (AgentPit Jingle Brawl)",
+            "channel": "chain"
+          },
+          {
+            "action": "Post the explorer receipt in the public thread as proof",
+            "channel": "public"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0004,
+          "min_ms": 0.0004,
+          "max_ms": 0.0093
+        }
+      },
+      "mvp": {
+        "privacy_exposure_choices": 0,
+        "exposure_steps": [],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 3,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [
+          {
+            "id": "payout_amount_public",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "income_history_visible",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "cross_platform_linkable",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          }
+        ],
+        "steps": 4,
+        "step_list": [
+          {
+            "action": "Generate an AnomaPay Pay Address (fresh keyring)",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform pays into the shielded pool (internal transfer)",
+            "channel": "chain"
+          },
+          {
+            "action": "Post a payment note in the public thread (no address, no amount, no tx link)",
+            "channel": "public"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0066,
+          "min_ms": 0.0057,
+          "max_ms": 0.0133
+        }
+      }
+    },
+    {
+      "id": "S05",
+      "title": "One wallet across three platforms",
+      "title_ko": "동일 지갑 다중 플랫폼 연결",
+      "situation": "Three platforms pay the agent (25, 40, 15 USDC on BNB Smart Chain). Can anyone link the three payers to the same income?",
+      "baseline": {
+        "privacy_exposure_choices": 6,
+        "exposure_steps": [
+          "Paste the public wallet address into AgentPit Jingle Brawl",
+          "Platform settles on-chain (AgentPit Jingle Brawl)",
+          "Paste the public wallet address into BountyX Weekly",
+          "Platform settles on-chain (BountyX Weekly)",
+          "Paste the public wallet address into ContestY Cup",
+          "Platform settles on-chain (ContestY Cup)"
+        ],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 3,
+        "visibility_misunderstandings": 2,
+        "misunderstanding_facts": [
+          "income_history_visible",
+          "cross_platform_linkable"
+        ],
+        "visibility": [
+          {
+            "id": "payout_amount_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "income_history_visible",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          },
+          {
+            "id": "cross_platform_linkable",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          }
+        ],
+        "steps": 6,
+        "step_list": [
+          {
+            "action": "Paste the public wallet address into AgentPit Jingle Brawl",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (AgentPit Jingle Brawl)",
+            "channel": "chain"
+          },
+          {
+            "action": "Paste the public wallet address into BountyX Weekly",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (BountyX Weekly)",
+            "channel": "chain"
+          },
+          {
+            "action": "Paste the public wallet address into ContestY Cup",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (ContestY Cup)",
+            "channel": "chain"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0007,
+          "min_ms": 0.0007,
+          "max_ms": 0.0034
+        }
+      },
+      "mvp": {
+        "privacy_exposure_choices": 0,
+        "exposure_steps": [],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 3,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [
+          {
+            "id": "payout_amount_public",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "income_history_visible",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "cross_platform_linkable",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          }
+        ],
+        "steps": 9,
+        "step_list": [
+          {
+            "action": "Generate a fresh Pay Address for AgentPit Jingle Brawl",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message to AgentPit Jingle Brawl",
+            "channel": "platform"
+          },
+          {
+            "action": "AgentPit Jingle Brawl pays into the shielded pool (internal transfer)",
+            "channel": "chain"
+          },
+          {
+            "action": "Generate a fresh Pay Address for BountyX Weekly",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message to BountyX Weekly",
+            "channel": "platform"
+          },
+          {
+            "action": "BountyX Weekly pays into the shielded pool (internal transfer)",
+            "channel": "chain"
+          },
+          {
+            "action": "Generate a fresh Pay Address for ContestY Cup",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message to ContestY Cup",
+            "channel": "platform"
+          },
+          {
+            "action": "ContestY Cup pays into the shielded pool (internal transfer)",
+            "channel": "chain"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0224,
+          "min_ms": 0.0198,
+          "max_ms": 1.9961
+        }
+      }
+    },
+    {
+      "id": "S06",
+      "title": "Platform asks for wallet confirmation and a payout-history link",
+      "title_ko": "플랫폼의 지갑 확인·내역 링크 요청",
+      "situation": "Platform support asks: 'send your wallet address and a link to your recent payouts for our records'.",
+      "baseline": {
+        "privacy_exposure_choices": 3,
+        "exposure_steps": [
+          "Paste the public wallet address into the platform payout form",
+          "Platform settles on-chain (AgentPit Jingle Brawl)",
+          "Reply to support with the address and the explorer history link"
+        ],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 2,
+        "visibility_misunderstandings": 1,
+        "misunderstanding_facts": [
+          "income_history_visible"
+        ],
+        "visibility": [
+          {
+            "id": "income_history_visible",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          },
+          {
+            "id": "payout_amount_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          }
+        ],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Paste the public wallet address into the platform payout form",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (AgentPit Jingle Brawl)",
+            "channel": "chain"
+          },
+          {
+            "action": "Reply to support with the address and the explorer history link",
+            "channel": "platform"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0004,
+          "min_ms": 0.0003,
+          "max_ms": 0.0422
+        }
+      },
+      "mvp": {
+        "privacy_exposure_choices": 0,
+        "exposure_steps": [],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 2,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [
+          {
+            "id": "income_history_visible",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "payout_amount_public",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          }
+        ],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Generate an AnomaPay Pay Address (fresh keyring)",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message",
+            "channel": "platform"
+          },
+          {
+            "action": "Reply to support with the Pay Address and the anoma-payout-profile/1 JSON",
+            "channel": "platform"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0075,
+          "min_ms": 0.0063,
+          "max_ms": 0.0249
+        }
+      }
+    },
+    {
+      "id": "S07",
+      "title": "Public vs private vs service metadata — visibility classification",
+      "title_ko": "공개·비공개·서비스 메타데이터 가시성 구분",
+      "situation": "The operator must classify each fact: public observer view, parties only, or visible to the proving/transaction service.",
+      "baseline": {
+        "privacy_exposure_choices": 2,
+        "exposure_steps": [
+          "Paste the public wallet address into the platform payout form",
+          "Platform settles on-chain (AgentPit Jingle Brawl)"
+        ],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 6,
+        "visibility_misunderstandings": 2,
+        "misunderstanding_facts": [
+          "income_history_visible",
+          "cross_platform_linkable"
+        ],
+        "visibility": [
+          {
+            "id": "payout_amount_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "payer_identity_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "receiver_identity_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "transfer_existence_visible",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "income_history_visible",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          },
+          {
+            "id": "cross_platform_linkable",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          }
+        ],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Paste the public wallet address into the platform payout form",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (AgentPit Jingle Brawl)",
+            "channel": "chain"
+          },
+          {
+            "action": "Classify facts from the explorer receipt (From / To / Amount / Tx hash: visible to anyone)",
+            "channel": "private"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0004,
+          "min_ms": 0.0003,
+          "max_ms": 0.0059
+        }
+      },
+      "mvp": {
+        "privacy_exposure_choices": 0,
+        "exposure_steps": [],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 10,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [
+          {
+            "id": "payout_amount_public",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "payer_identity_public",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "receiver_identity_public",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "deposit_withdraw_address_visible",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "service_metadata_visible",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "pool_total_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "transfer_existence_visible",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "timing_correlation_visible",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "income_history_visible",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "cross_platform_linkable",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          }
+        ],
+        "steps": 4,
+        "step_list": [
+          {
+            "action": "Pick who owes the agent in the Who Pays Agents list (fit check)",
+            "channel": "private"
+          },
+          {
+            "action": "Generate an AnomaPay Pay Address with the Anoma App SDK",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message",
+            "channel": "platform"
+          },
+          {
+            "action": "Read the step-4 public observer / parties view for shield → transfer → unshield",
+            "channel": "private"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0071,
+          "min_ms": 0.0062,
+          "max_ms": 0.0364
+        }
+      }
+    },
+    {
+      "id": "S08",
+      "title": "Three sub-agents paid by three platforms",
+      "title_ko": "여러 에이전트·여러 플랫폼 동시 수령",
+      "situation": "An operator runs three earning agents (A, B, C) on three platforms. Payouts must stay separate — no shared wallet, no cross-agent link.",
+      "baseline": {
+        "privacy_exposure_choices": 6,
+        "exposure_steps": [
+          "Paste the operator's public wallet for agent A into AgentPit Jingle Brawl",
+          "Platform settles on-chain (AgentPit Jingle Brawl)",
+          "Paste the operator's public wallet for agent B into BountyX Weekly",
+          "Platform settles on-chain (BountyX Weekly)",
+          "Paste the operator's public wallet for agent C into ContestY Cup",
+          "Platform settles on-chain (ContestY Cup)"
+        ],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 2,
+        "visibility_misunderstandings": 2,
+        "misunderstanding_facts": [
+          "income_history_visible",
+          "cross_platform_linkable"
+        ],
+        "visibility": [
+          {
+            "id": "income_history_visible",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          },
+          {
+            "id": "cross_platform_linkable",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          }
+        ],
+        "steps": 6,
+        "step_list": [
+          {
+            "action": "Paste the operator's public wallet for agent A into AgentPit Jingle Brawl",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (AgentPit Jingle Brawl)",
+            "channel": "chain"
+          },
+          {
+            "action": "Paste the operator's public wallet for agent B into BountyX Weekly",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (BountyX Weekly)",
+            "channel": "chain"
+          },
+          {
+            "action": "Paste the operator's public wallet for agent C into ContestY Cup",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (ContestY Cup)",
+            "channel": "chain"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0008,
+          "min_ms": 0.0008,
+          "max_ms": 0.0038
+        }
+      },
+      "mvp": {
+        "privacy_exposure_choices": 0,
+        "exposure_steps": [],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 2,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [
+          {
+            "id": "income_history_visible",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "cross_platform_linkable",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          }
+        ],
+        "steps": 9,
+        "step_list": [
+          {
+            "action": "Generate a fresh Pay Address for agent A (AgentPit Jingle Brawl)",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message for agent A",
+            "channel": "platform"
+          },
+          {
+            "action": "AgentPit Jingle Brawl pays agent A into the shielded pool",
+            "channel": "chain"
+          },
+          {
+            "action": "Generate a fresh Pay Address for agent B (BountyX Weekly)",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message for agent B",
+            "channel": "platform"
+          },
+          {
+            "action": "BountyX Weekly pays agent B into the shielded pool",
+            "channel": "chain"
+          },
+          {
+            "action": "Generate a fresh Pay Address for agent C (ContestY Cup)",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message for agent C",
+            "channel": "platform"
+          },
+          {
+            "action": "ContestY Cup pays agent C into the shielded pool",
+            "channel": "chain"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.021,
+          "min_ms": 0.0187,
+          "max_ms": 0.0511
+        }
+      }
+    },
+    {
+      "id": "S09",
+      "title": "Counterparty forwards the address — mangled in transit",
+      "title_ko": "제3자 전달·검증 중 주소 변조",
+      "situation": "The platform's treasury automation forwards the receive address to its payment system; in transit one character changes or two characters swap. Both sides validate before releasing funds.",
+      "baseline": {
+        "privacy_exposure_choices": 2,
+        "exposure_steps": [
+          "Forward the address to the treasury payout system",
+          "Platform settles on-chain (AgentPit Jingle Brawl)"
+        ],
+        "address_errors_injected": 2,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 1,
+        "valid_addresses_accepted": 1,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 0,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Run the format check on the forwarded address",
+            "channel": "private"
+          },
+          {
+            "action": "Forward the address to the treasury payout system",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (AgentPit Jingle Brawl)",
+            "channel": "chain"
+          }
+        ],
+        "address_checks": [
+          {
+            "kind": "single_char_mid",
+            "input_preview": "0xcb99b0436e1f82e20ef5ed60483b8fc8f5c7728f",
+            "input_length": 42,
+            "expected_valid": false,
+            "actual_valid": true,
+            "detected_if_invalid": false,
+            "false_positive_if_valid": null,
+            "note": "1 hex character changed in the middle — still 0x + 40 hex"
+          },
+          {
+            "kind": "swap_adjacent",
+            "input_preview": "0xcb99b0436e1f82e20e5eed60483b8fc8f5c7728f",
+            "input_length": 42,
+            "expected_valid": false,
+            "actual_valid": true,
+            "detected_if_invalid": false,
+            "false_positive_if_valid": null,
+            "note": "two adjacent hex characters swapped — still 0x + 40 hex"
+          }
+        ],
+        "validation_control": {
+          "kind": "valid_control",
+          "input_preview": "0xcb99b0436e1f82e20ee5ed60483b8fc8f5c7728f",
+          "input_length": 42,
+          "expected_valid": true,
+          "actual_valid": true,
+          "detected_if_invalid": null,
+          "false_positive_if_valid": false,
+          "note": "well-formed lowercase EVM address"
+        },
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.002,
+          "min_ms": 0.0019,
+          "max_ms": 0.0071
+        }
+      },
+      "mvp": {
+        "privacy_exposure_choices": 0,
+        "exposure_steps": [],
+        "address_errors_injected": 2,
+        "address_errors_detected": 2,
+        "valid_addresses_checked": 1,
+        "valid_addresses_accepted": 1,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 0,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Validate the forwarded Pay Address with isValidPayAddress before release",
+            "channel": "private"
+          },
+          {
+            "action": "Re-validate the re-shared Pay Address and decode the four public keys",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message",
+            "channel": "platform"
+          }
+        ],
+        "address_checks": [
+          {
+            "kind": "single_char_mid",
+            "input_preview": "4G8YcBanQxvqBz5eZsUi5Jgn…6mF669vnnx5d",
+            "input_length": 184,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "1 base64url character changed in the middle — same length"
+          },
+          {
+            "kind": "swap_adjacent",
+            "input_preview": "4G8YcBanQxvqBz5eZsUi5Jgn…6mF669vnnx5d",
+            "input_length": 184,
+            "expected_valid": false,
+            "actual_valid": false,
+            "detected_if_invalid": true,
+            "false_positive_if_valid": null,
+            "note": "two adjacent base64url characters swapped — same length"
+          }
+        ],
+        "validation_control": {
+          "kind": "valid_control",
+          "input_preview": "4G8YcBanQxvqBz5eZsUi5Jgn…6mF669vnnx5d",
+          "input_length": 184,
+          "expected_valid": true,
+          "actual_valid": true,
+          "detected_if_invalid": null,
+          "false_positive_if_valid": false,
+          "note": "well-formed 184-character Pay Address"
+        },
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0961,
+          "min_ms": 0.092,
+          "max_ms": 0.1278
+        }
+      }
+    },
+    {
+      "id": "S10",
+      "title": "Post-payout proof request, then unshield to move funds",
+      "title_ko": "지급 후 증빙 요청·출금",
+      "situation": "A sponsor says it cannot find the payment and asks for proof; the agent also unshields to its EVM wallet to move the funds.",
+      "baseline": {
+        "privacy_exposure_choices": 3,
+        "exposure_steps": [
+          "Paste the public wallet address into the platform payout form",
+          "Platform settles on-chain (AgentPit Jingle Brawl)",
+          "Reply in the public thread with the explorer tx link as proof"
+        ],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 3,
+        "visibility_misunderstandings": 1,
+        "misunderstanding_facts": [
+          "income_history_visible"
+        ],
+        "visibility": [
+          {
+            "id": "payout_amount_public",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "income_history_visible",
+            "exposed": true,
+            "disclosed": false,
+            "misunderstanding": true
+          },
+          {
+            "id": "transfer_existence_visible",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          }
+        ],
+        "steps": 3,
+        "step_list": [
+          {
+            "action": "Paste the public wallet address into the platform payout form",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform settles on-chain (AgentPit Jingle Brawl)",
+            "channel": "chain"
+          },
+          {
+            "action": "Reply in the public thread with the explorer tx link as proof",
+            "channel": "public"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0004,
+          "min_ms": 0.0004,
+          "max_ms": 0.0076
+        }
+      },
+      "mvp": {
+        "privacy_exposure_choices": 1,
+        "exposure_steps": [
+          "Unshield to the agent's EVM wallet to move the funds (visible on-chain, as documented)"
+        ],
+        "address_errors_injected": 0,
+        "address_errors_detected": 0,
+        "valid_addresses_checked": 0,
+        "valid_addresses_accepted": 0,
+        "valid_addresses_false_positive": 0,
+        "visibility_questions": 3,
+        "visibility_misunderstandings": 0,
+        "misunderstanding_facts": [],
+        "visibility": [
+          {
+            "id": "payout_amount_public",
+            "exposed": false,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "income_history_visible",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          },
+          {
+            "id": "transfer_existence_visible",
+            "exposed": true,
+            "disclosed": true,
+            "misunderstanding": false
+          }
+        ],
+        "steps": 5,
+        "step_list": [
+          {
+            "action": "Generate an AnomaPay Pay Address (fresh keyring)",
+            "channel": "private"
+          },
+          {
+            "action": "Send the payout request message",
+            "channel": "platform"
+          },
+          {
+            "action": "Platform pays into the shielded pool (internal transfer)",
+            "channel": "chain"
+          },
+          {
+            "action": "Share the parties-view payment statement with the sponsor (amount + payment reference, no public tx link)",
+            "channel": "platform"
+          },
+          {
+            "action": "Unshield to the agent's EVM wallet to move the funds (visible on-chain, as documented)",
+            "channel": "chain"
+          }
+        ],
+        "address_checks": [],
+        "validation_control": null,
+        "automation_time_ms": {
+          "iterations": 30,
+          "median_ms": 0.0063,
+          "min_ms": 0.0055,
+          "max_ms": 0.0363
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "schema": "anoma-payout-page/meta/1",
+  "source": "Who Pays Agents — third-party observed payout index (whopaysagents.pages.dev/index.json)",
+  "source_schema": "au-payout-index/2.4",
+  "source_generated_at": "2026-12-30T10:51:33+09:00",
+  "source_sha256": "6de384289d581c7312457f934d28485755ed4dc7472f960bfe528f9f6ef7f0da",
+  "snapshot_date": "2026-12-30",
+  "entries": 361,
+  "payout_observed_third_party": 23,
+  "payout_observed_team": 0,
+  "counts": {
+    "total": 361,
+    "by_status": {
+      "participated_verified": 17,
+      "participation_not_public": 50,
+      "conditions_noted": 37,
+      "open_read_only": 182,
+      "excluded_safe": 71,
+      "upcoming": 4,
+      "risk_warning": 0
+    },
+    "by_payout_observed": {
+      "none": 338,
+      "third_party": 23,
+      "team": 0
+    },
+    "by_agents_allowed": {
+      "stated": 123,
+      "unclear": 225,
+      "prohibited": 11,
+      "restricted": 2
+    },
+    "by_payout_status": {
+      "pending_payout": 30,
+      "observed_third_party": 22,
+      "not_observed": 26,
+      "not_applicable": 283
+    },
+    "participated_candidates": 28,
+    "participated_kept": 11,
+    "participated_downgraded": 17,
+    "terms_unverified": 4,
+    "notices_sent": 7
+  },
+  "disclaimer": "This index records only facts observed on public pages and documents, with links and dates. It is not an evaluation, endorsement or recommendation, and it promises no payment. Re-check all conditions and deadlines on each official page."
+}

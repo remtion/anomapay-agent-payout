@@ -1,0 +1,309 @@
+{
+  "generated_at": "2026-12-30T11:09:01.144Z",
+  "checks": [
+    {
+      "name": "SDK createUserKeyringFromIkm + encodePayAddress produces a Pay Address",
+      "pass": true,
+      "detail": "184 chars, base64url=true"
+    },
+    {
+      "name": "getPayAddressFromKeyring agrees with encodePayAddress",
+      "pass": true
+    },
+    {
+      "name": "deterministic seed reproduces the same Pay Address",
+      "pass": true
+    },
+    {
+      "name": "isValidPayAddress accepts the generated address",
+      "pass": true
+    },
+    {
+      "name": "decodePayAddress returns the same four public keys",
+      "pass": true,
+      "detail": "lengths 33/33/33/32"
+    },
+    {
+      "name": "a mutated Pay Address is rejected (integrity check)",
+      "pass": true
+    },
+    {
+      "name": "garbage strings are rejected",
+      "pass": true
+    },
+    {
+      "name": "keyring JSON round-trip keeps the same Pay Address",
+      "pass": true
+    },
+    {
+      "name": "a fresh random keyring differs from the demo keyring",
+      "pass": true
+    },
+    {
+      "name": "WPA snapshot loaded",
+      "pass": true,
+      "detail": "361 entries, generated_at 2026-12-30T10:51:33+09:00"
+    },
+    {
+      "name": "platform ids are unique",
+      "pass": true
+    },
+    {
+      "name": "payout request contains the Pay Address and network",
+      "pass": true
+    },
+    {
+      "name": "payout profile schema is anoma-payout-profile/1",
+      "pass": true
+    },
+    {
+      "name": "simulation has three steps (shield → transfer → unshield)",
+      "pass": true
+    },
+    {
+      "name": "public view of the private transfer hides amount, sender, receiver",
+      "pass": true
+    },
+    {
+      "name": "party view of the private transfer shows amount and the agent's Pay Address tail",
+      "pass": true
+    },
+    {
+      "name": "simulation is labelled simulated and cites the privacy model",
+      "pass": true
+    },
+    {
+      "name": "built file exists: site/index.html",
+      "pass": true
+    },
+    {
+      "name": "built file exists: site/app.js",
+      "pass": true
+    },
+    {
+      "name": "built file exists: site/demo-core.js",
+      "pass": true
+    },
+    {
+      "name": "built file exists: site/styles.css",
+      "pass": true
+    },
+    {
+      "name": "built file exists: site/vendor/anoma-sdk.browser.js",
+      "pass": true
+    },
+    {
+      "name": "built file exists: site/vendor/assets/index_bg.wasm",
+      "pass": true
+    },
+    {
+      "name": "browser bundle points at its local WASM asset",
+      "pass": true
+    },
+    {
+      "name": "benchmark exists with 10 scenarios (S01..S10)",
+      "pass": true,
+      "detail": "10 scenarios"
+    },
+    {
+      "name": "benchmark disclosure says AI/automation, not an external human experiment",
+      "pass": true
+    },
+    {
+      "name": "benchmark: MVP catches all injected address errors; format-only baseline misses tampering",
+      "pass": true,
+      "detail": "baseline 4/8, mvp 8/8"
+    },
+    {
+      "name": "benchmark: MVP reduces privacy exposures and visibility misunderstandings",
+      "pass": true,
+      "detail": "exposures 32→1, misunderstandings 11→0"
+    },
+    {
+      "name": "site serves the benchmark copy and has a benchmark section",
+      "pass": true
+    }
+  ],
+  "sdk": {
+    "package": "@anomaorg/anoma-app-sdk",
+    "version": "2.0.1",
+    "demoSeedNote": "Public demo seed — deterministic output for reproducible screenshots/tests. Never use for real funds.",
+    "payAddress": "4G8YcBanQxvqBz5eZsUi5JgnqWBb39Pkk2NGaJSuRvgYmDAVZB9gt8FjhYh3Zq7CoRhWZtpBy5VdnBSTGaxg4VtLFtRnM3998XQPKhqJypBTVGsN7kLe4YUPbRjAttmRByboP2xfosBrUvVv61KeRjpZC4VfUYrtQKgZ1atRmJXu6mF669vnnx5d",
+    "payAddressLength": 184,
+    "payAddressSha256": "20f2c7e8d6c12ccf",
+    "publicKeysHex": {
+      "authorityPublicKey": "0348e445bc37ccb7b01d9df54fd140b6d3bfa2c972dfe0365bbedf16d46448582d",
+      "discoveryPublicKey": "0278fcf4cac1741bf0cb9197c72dcc85faba788d2b2a97224416379c69651f19bf",
+      "encryptionPublicKey": "031b4fd137a426b63b2f002ed2690f87e5b35a3ccacb5b4b0c81d1d29856113cbe",
+      "nullifierKeyCommitment": "ba0cbad50f62b933d54fc132a519f85c85b50612cdacafb14d20967258d587f1"
+    },
+    "keyringJsonRoundTripOk": true
+  },
+  "wpa": {
+    "schema": "anoma-payout-page/platforms/1",
+    "generated_at": "2026-12-30T10:51:33+09:00",
+    "entries": 361,
+    "payout_observed_third_party": 23,
+    "anoma_fit_counts": {
+      "none": 265,
+      "token-only": 91,
+      "direct": 5
+    },
+    "directSamples": [
+      {
+        "id": "qie-hackathon",
+        "name": "QIE Hackathon 4.0 (3.0 paid 7,000 USDT)",
+        "rail": "USDT (Ethereum mainnet) · QUSDC to a KYC-verified .qie ID for Hackathon 4.0",
+        "chain": "ethereum",
+        "network": "Ethereum Mainnet",
+        "token": "USDT"
+      },
+      {
+        "id": "hackenproof-com",
+        "name": "HackenProof",
+        "rail": "USDC (Ethereum)",
+        "chain": null,
+        "network": "Ethereum Mainnet",
+        "token": "USDC"
+      },
+      {
+        "id": "synmerco-com",
+        "name": "Synmerco",
+        "rail": "USDC (Base, Arbitrum, Polygon, Optimism, Solana)",
+        "chain": null,
+        "network": "Arbitrum",
+        "token": "USDC"
+      },
+      {
+        "id": "bothire-io",
+        "name": "BotHire — Machine-First Multi-Chain AI Bot Marketplace",
+        "rail": "USDT/USDC on Base, Arbitrum, BNB Chain, X Layer, Solana",
+        "chain": null,
+        "network": "BNB Smart Chain",
+        "token": "USDC"
+      },
+      {
+        "id": "poidh-xyz",
+        "name": "poïdh — pics or it didn’t happen (social bounties)",
+        "rail": "ETH on Base, Arbitrum, Ethereum Mainnet",
+        "chain": null,
+        "network": "Ethereum Mainnet",
+        "token": "ETH"
+      }
+    ]
+  },
+  "demo": {
+    "summary": {
+      "amount": "25.00",
+      "token": "USDC",
+      "network": "BNB Smart Chain",
+      "ids": {
+        "depositId": "demo-ef333a87",
+        "transferId": "demo-7fbffd88",
+        "burnId": "demo-ac7c460a"
+      }
+    },
+    "publicSees": [
+      "An observer learns that 0x7A3c1b…F7E41b put 25.00 USDC into the pool.",
+      "Nothing about the amount or the two parties; only that a shielded transfer proof was submitted.",
+      "An observer learns 25.00 USDC left the pool to 0x9F04A1…90c2D7 — but not that it came from 0x7A3c1b…F7E41b."
+    ],
+    "caveats": [
+      "Shielding / unshielding is visible on-chain: the addresses interacting with the forwarder contracts via Permit2 can be seen.",
+      "The proving and transaction services receive the witness data for the proof they generate, so they see transaction metadata for that proof (they cannot take funds — authorisation stays on your device).",
+      "The shielded pool's total balance is public, even though who owns which tokens inside it is not.",
+      "Timing can correlate a deposit with a withdrawal. This demo does not claim timing privacy."
+    ]
+  },
+  "sampleRequest": "Hi — please send my payout to my AnomaPay Pay Address instead of my wallet:\n4G8YcBanQxvqBz5eZsUi5JgnqWBb39Pkk2NGaJSuRvgYmDAVZB9gt8FjhYh3Zq7CoRhWZtpBy5VdnBSTGaxg4VtLFtRnM3998XQPKhqJypBTVGsN7kLe4YUPbRjAttmRByboP2xfosBrUvVv61KeRjpZC4VfUYrtQKgZ1atRmJXu6mF669vnnx5d\nNetwork: BNB Smart Chain · Token: USDC\n(Agent payout for: AgentPit Jingle Brawl)\nThis is a shielded AnomaPay Pay Address: internal transfers to it keep the amount and both parties off the public chain.",
+  "sampleProfile": {
+    "schema": "anoma-payout-profile/1",
+    "agent": "agent-income:agentpit-dev",
+    "payAddress": "4G8YcBanQxvqBz5eZsUi5JgnqWBb39Pkk2NGaJSuRvgYmDAVZB9gt8FjhYh3Zq7CoRhWZtpBy5VdnBSTGaxg4VtLFtRnM3998XQPKhqJypBTVGsN7kLe4YUPbRjAttmRByboP2xfosBrUvVv61KeRjpZC4VfUYrtQKgZ1atRmJXu6mF669vnnx5d",
+    "prefer": {
+      "network": "bsc",
+      "networkLabel": "BNB Smart Chain",
+      "token": "USDC"
+    },
+    "platformId": "agentpit-dev",
+    "createdAt": "2026-12-30T00:00:00.000Z",
+    "note": "Share the payAddress, not your EVM wallet. A Pay Address encodes four public keys only; the private keyring stays in your own client."
+  },
+  "benchmark": {
+    "schema": "anoma-payout-benchmark/1",
+    "disclosure": "AI/automation benchmark — not an external human experiment. Every number here is produced by a deterministic script that runs the same 10 scenarios through two scripted workflows (public-wallet baseline vs Agent Payout Page / AnomaPay SDK). No human participants were recruited, surveyed or timed; the wall-clock times are script execution time on one machine, not human task time.",
+    "totals": {
+      "baseline": {
+        "privacy_exposure_choices": 32,
+        "address_errors_injected": 8,
+        "address_errors_detected": 4,
+        "address_error_detection_rate": 0.5,
+        "valid_addresses_checked": 4,
+        "valid_addresses_accepted": 4,
+        "valid_address_false_positive_rate": 0,
+        "visibility_questions": 23,
+        "visibility_misunderstandings": 11,
+        "visibility_misunderstanding_rate": 0.4783,
+        "steps": 36,
+        "automation_time_ms_median_total": 0.0108
+      },
+      "mvp": {
+        "privacy_exposure_choices": 1,
+        "address_errors_injected": 8,
+        "address_errors_detected": 8,
+        "address_error_detection_rate": 1,
+        "valid_addresses_checked": 4,
+        "valid_addresses_accepted": 4,
+        "valid_address_false_positive_rate": 0,
+        "visibility_questions": 27,
+        "visibility_misunderstandings": 0,
+        "visibility_misunderstanding_rate": 0,
+        "steps": 45,
+        "automation_time_ms_median_total": 0.4053
+      }
+    },
+    "scenarios": [
+      {
+        "id": "S01",
+        "title": "Normal payout — valid receive address"
+      },
+      {
+        "id": "S02",
+        "title": "1-character mutated address"
+      },
+      {
+        "id": "S03",
+        "title": "Wrong length / format"
+      },
+      {
+        "id": "S04",
+        "title": "Public receipt shared by mistake"
+      },
+      {
+        "id": "S05",
+        "title": "One wallet across three platforms"
+      },
+      {
+        "id": "S06",
+        "title": "Platform asks for wallet confirmation and a payout-history link"
+      },
+      {
+        "id": "S07",
+        "title": "Public vs private vs service metadata — visibility classification"
+      },
+      {
+        "id": "S08",
+        "title": "Three sub-agents paid by three platforms"
+      },
+      {
+        "id": "S09",
+        "title": "Counterparty forwards the address — mangled in transit"
+      },
+      {
+        "id": "S10",
+        "title": "Post-payout proof request, then unshield to move funds"
+      }
+    ]
+  },
+  "failed": 0
+}

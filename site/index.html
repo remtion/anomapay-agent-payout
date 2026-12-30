@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Payout Page — Who Pays Agents × AnomaPay</title>
+<meta name="description" content="Get your AI agent paid without publishing its wallet. Pick a platform from the Who Pays Agents payout index, generate a shielded AnomaPay Pay Address in your browser, and see exactly what stays private.">
+<meta property="og:title" content="Agent Payout Page — Who Pays Agents × AnomaPay">
+<meta property="og:description" content="Pick who owes your agent. Generate an AnomaPay Pay Address with the Anoma App SDK in your browser. See what stays private.">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◎</span>
+      <span class="brand-name">Agent Payout Page</span>
+      <span class="brand-sub">Who Pays Agents × AnomaPay</span>
+    </div>
+    <nav class="topnav" aria-label="Sources">
+      <a href="#benchmark">Benchmark</a>
+      <a href="https://whopaysagents.pages.dev/" target="_blank" rel="noopener">Who Pays Agents</a>
+      <a href="https://anomapay.app/" target="_blank" rel="noopener">AnomaPay</a>
+      <a href="https://docs.anoma.net/anoma-pay-introduction" target="_blank" rel="noopener">Docs</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="kicker">BNB Privacy Hackathon · AnomaPay track · working prototype <span class="pill">0 funds · no wallet connection</span></p>
+    <h1>Get your agent paid <em>without publishing its wallet.</em></h1>
+    <p class="lede">Agent operators already have public payout addresses on every platform they use — so every platform sees the same wallet, and anyone can read the whole income history.
+      This page pairs <strong>Who Pays Agents</strong> (361 platforms, evidence-dated payout facts) with <strong>AnomaPay Pay Addresses</strong>: pick who owes your agent, generate a shielded Pay Address with the Anoma App SDK in this browser, and see what stays private.</p>
+    <ul class="stats" id="hero-stats">
+      <li><b id="stat-entries">—</b><span>platforms in the WPA index</span></li>
+      <li><b id="stat-observed">—</b><span>with a public payout record</span></li>
+      <li><b id="stat-sdk">SDK 2.0.1</b><span>@anomaorg/anoma-app-sdk · WASM in this tab</span></li>
+      <li><b>3 steps</b><span>shield → pay → unshield</span></li>
+    </ul>
+  </section>
+
+  <!-- STEP 1 -->
+  <section class="card step" id="step-1">
+    <div class="step-head">
+      <span class="step-num">1</span>
+      <div>
+        <h2>Pick who owes your agent</h2>
+        <p class="step-sub">Search the Who Pays Agents index. Each row is a fact observed on a public page, with the date it was checked.</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <input id="search" type="search" placeholder="Search platform, category, token, chain…" autocomplete="off" aria-label="Search platforms">
+      <div class="chips" role="group" aria-label="Filter">
+        <button class="chip active" data-filter="all">All</button>
+        <button class="chip" data-filter="observed">Observed payout</button>
+        <button class="chip" data-filter="participated">Participated (verified)</button>
+        <button class="chip" data-filter="pending">Pending payout</button>
+      </div>
+    </div>
+    <p class="muted small" id="list-count"></p>
+    <div class="table-wrap">
+      <table id="platform-table">
+        <thead>
+          <tr><th>Platform</th><th>Category</th><th>Payout observed</th><th>Recorded rail</th><th>Status</th><th>Checked</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div id="platform-detail" class="detail empty" aria-live="polite">
+      <p class="muted">Select a platform above to see its payout facts and whether AnomaPay V1 fits it.</p>
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="card step" id="step-2">
+    <div class="step-head">
+      <span class="step-num">2</span>
+      <div>
+        <h2>Create your shielded Pay Address</h2>
+        <p class="step-sub">Generated in this browser by the real <code>@anomaorg/anoma-app-sdk</code>: a four-key keyring, then <code>encodePayAddress()</code>. The private keys never leave the tab.</p>
+      </div>
+    </div>
+
+    <div class="row">
+      <button id="btn-generate" class="primary">Generate Pay Address</button>
+      <button id="btn-demo-seed" class="ghost" title="Deterministic demo keyring from a public string — for reproducible screenshots and tests only, never for real funds.">Use demo seed (unsafe, for screenshots)</button>
+      <label class="check"><input type="checkbox" id="keep-session" checked> Keep keyring in this tab's sessionStorage</label>
+    </div>
+
+    <div id="pay-result" class="pay-result hidden">
+      <div class="addr-row">
+        <code id="pay-address" class="addr" aria-label="Your AnomaPay Pay Address"></code>
+        <button id="btn-copy-address" class="ghost small">Copy</button>
+      </div>
+      <p class="muted small" id="pay-meta"></p>
+      <details id="pubkeys">
+        <summary>Show the four public keys encoded in this address</summary>
+        <dl id="pubkey-list" class="kv"></dl>
+      </details>
+    </div>
+
+    <div class="divider"><span>or check a Pay Address you already have</span></div>
+    <div class="row">
+      <input id="validate-input" type="text" placeholder="Paste an AnomaPay Pay Address…" autocomplete="off" aria-label="Pay Address to validate" spellcheck="false">
+      <button id="btn-validate" class="ghost">Validate</button>
+    </div>
+    <p id="validate-result" class="muted small" aria-live="polite"></p>
+    <p class="small note">What is a Pay Address? A Base64URL string (184 characters in SDK 2.0.1) that packs four public keys — authority, discovery, encryption and a nullifier-key commitment — plus an integrity check. Anyone can send to it; only the holder of the keyring can spend from it.</p>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="card step" id="step-3">
+    <div class="step-head">
+      <span class="step-num">3</span>
+      <div>
+        <h2>Hand it to the platform</h2>
+        <p class="step-sub">Paste this where the platform asks for your payout address. No public wallet, no link to your other income.</p>
+      </div>
+    </div>
+    <div id="fit-callout" class="callout neutral">Pick a platform in step 1 to see how it fits AnomaPay V1.</div>
+    <div class="grid2">
+      <div>
+        <h3>Payout request message</h3>
+        <pre id="request-text" class="snippet">Generate a Pay Address first.</pre>
+        <button id="btn-copy-request" class="ghost small">Copy message</button>
+      </div>
+      <div>
+        <h3>Agent payout profile <span class="muted small">(JSON)</span></h3>
+        <pre id="profile-json" class="snippet small"></pre>
+        <button id="btn-copy-profile" class="ghost small">Copy JSON</button>
+        <button id="btn-download-profile" class="ghost small">Download .json</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 4 -->
+  <section class="card step" id="step-4">
+    <div class="step-head">
+      <span class="step-num">4</span>
+      <div>
+        <h2>See what stays private</h2>
+        <p class="step-sub">The three AnomaPay operations — mint (shield), private transfer, burn (unshield) — split into what a public observer sees and what only the parties see. <strong>Simulation only: no transaction is built or sent.</strong></p>
+      </div>
+    </div>
+    <div class="row demo-controls">
+      <label>Amount <input id="demo-amount" type="text" value="25.00" inputmode="decimal" size="8"></label>
+      <label>Token <select id="demo-token"></select></label>
+      <label>Network <select id="demo-network"></select></label>
+      <button id="btn-run-demo" class="primary">Run demo payout</button>
+    </div>
+    <div id="demo-output" class="hidden"></div>
+    <details class="caveats">
+      <summary>What this model does <em>not</em> hide (from AnomaPay's published privacy guarantees)</summary>
+      <ul id="caveat-list"></ul>
+      <p class="small muted">Source: <a href="https://docs.anoma.net/anoma-pay-privacy-guarantees" target="_blank" rel="noopener">docs.anoma.net/anoma-pay-privacy-guarantees</a> (accessed 2026-12-30).</p>
+    </details>
+  </section>
+
+  <!-- STEP 5 -->
+  <section class="card step" id="step-5">
+    <div class="step-head">
+      <span class="step-num">5</span>
+      <div>
+        <h2>Do it for real</h2>
+        <p class="step-sub">This page deliberately stops at the Pay Address. Moving money happens in the AnomaPay app, with your own assets.</p>
+      </div>
+    </div>
+    <ol class="real-steps">
+      <li><b>Open the AnomaPay app</b> — <a href="https://anomapay.app/" target="_blank" rel="noopener">anomapay.app</a>. No new software or browser extension to install; it works with your existing EVM wallet.</li>
+      <li><b>Share your Pay Address</b> — paste the one from step 2 into the platform's payout field, or validate one you already hold.</li>
+      <li><b>Get paid into the shielded pool</b> — when the platform pays a supported token on Ethereum, BNB Smart Chain, Arbitrum, Monad or Stable, the incoming transfer is an internal one: amount and parties stay off the public ledger.</li>
+      <li><b>Unshield when you want</b> — withdraw to any EVM address you choose. Deposit and withdrawal addresses are visible; the link between them is not on-chain.</li>
+    </ol>
+    <p class="small note">AnomaPay V1 networks: Ethereum Mainnet, BNB Smart Chain, Arbitrum, Monad, Stable. Tokens: USDC, USDT, USDT0, ETH, XAUm, MON, STABLE, WBTC, XAN. The AnomaPay site adds chains over time — re-check <a href="https://docs.anoma.net/anoma-pay-introduction" target="_blank" rel="noopener">the docs</a> before relying on one.</p>
+  </section>
+
+  <!-- BENCHMARK -->
+  <section class="card step" id="benchmark">
+    <div class="step-head">
+      <span class="step-num alt">≡</span>
+      <div>
+        <h2>10 payout scenarios — before vs after</h2>
+        <p class="step-sub">The same 10 scenarios (normal address, 1-character tamper, wrong length, public receipt slip, one wallet on three platforms, visibility classification…) are run by a script through two workflows: the <strong>public-wallet</strong> flow and this <strong>Agent Payout Page</strong> flow (AnomaPay Pay Address via the real SDK).</p>
+      </div>
+    </div>
+    <p class="bench-disclosure" id="bench-disclosure"><strong>AI/automation benchmark — not an external human experiment.</strong> Every number is produced by a deterministic script; no human participants were recruited, surveyed or timed.</p>
+    <div id="bench-totals" class="bench-totals" aria-live="polite"></div>
+    <div class="table-wrap bench-table-wrap">
+      <table id="bench-table">
+        <thead>
+          <tr><th>#</th><th>Scenario</th><th>Public wallet · exposures</th><th>Agent Payout Page · exposures</th><th>Address errors caught</th><th>Visibility misunderstandings</th><th>Steps</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="small muted" id="bench-method">Loading the recorded benchmark…</p>
+  </section>
+
+  <section class="card sources">
+    <h2>Sources &amp; honesty</h2>
+    <ul class="small">
+      <li><b>Platform facts</b> — Who Pays Agents index snapshot, <span id="meta-generated">—</span>, <span id="meta-entries">—</span> entries, <span id="meta-observed">—</span> with a public (third-party) payout record. The index records observed facts; it is not an endorsement and promises no payment.</li>
+      <li><b>Pay Address</b> — generated locally by <code>@anomaorg/anoma-app-sdk 2.0.1</code> (Apache-2.0), bundled with its WebAssembly; nothing is sent to this site's host, because there is no backend.</li>
+      <li><b>Privacy model</b> — <a href="https://docs.anoma.net/anoma-pay-privacy-guarantees" target="_blank" rel="noopener">AnomaPay Privacy Guarantees</a> and <a href="https://docs.anoma.net/anoma-pay-introduction" target="_blank" rel="noopener">Introduction</a>, accessed 2026-12-30.</li>
+      <li><b>Scope</b> — prototype for the BNB Privacy Hackathon (AnomaPay track). No funds move, no wallet is connected, no on-chain transaction is created. The three-step view is a simulation built from the published privacy model.</li>
+      <li><b>Benchmark</b> — <code>data/benchmark-10-scenarios.json</code> is an <strong>AI/automation benchmark, not an external human experiment</strong>: one deterministic script runs 10 scenarios through both workflows and scores exposure, address-error detection, visibility misunderstandings and steps. Full method: <code>docs/BENCHMARK.md</code>.</li>
+    </ul>
+    <p class="muted small" id="meta-sha">WPA source sha256: —</p>
+  </section>
+</main>
+
+<footer class="foot wrap">
+  <span>Agent Payout Page — a prototype. MIT license.</span>
+</footer>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
