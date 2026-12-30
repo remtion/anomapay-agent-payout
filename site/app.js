@@ -244,16 +244,23 @@ function renderPlatformDetail() {
       <dt>Payout promised</dt><dd>${esc(p.promised || "—")}</dd>
     </dl>`;
   const callout = $("fit-callout");
-  callout.className = `callout ${fit.fit}`;
-  const label =
-    {
-      "route-match": "Route match — payer acceptance UNCONFIRMED",
-      "network-only": "Token not named",
-      "token-only": "Network not supported",
-      none: "Not an AnomaPay route",
-      unknown: "No payout fact yet",
-    }[fit.fit] || fit.fit;
-  callout.innerHTML = `<b>${esc(label)}.</b> ${esc(fit.note)}`;
+  if (e.virtual === true || fit.virtual === true) {
+    // Virtual preview payer: the route is the simulated demo path — never show the
+    // real-payer UNCONFIRMED badge next to the PREVIEW verdict.
+    callout.className = "callout preview";
+    callout.innerHTML = `<b>PREVIEW · Virtual payer accepts this demo route. No funds move.</b> ${esc(fit.note)}`;
+  } else {
+    callout.className = `callout ${fit.fit}`;
+    const label =
+      {
+        "route-match": "Route match — payer acceptance UNCONFIRMED",
+        "network-only": "Token not named",
+        "token-only": "Network not supported",
+        none: "Not an AnomaPay route",
+        unknown: "No payout fact yet",
+      }[fit.fit] || fit.fit;
+    callout.innerHTML = `<b>${esc(label)}.</b> ${esc(fit.note)}`;
+  }
 }
 
 /* ---------------- the payout guard ---------------- */
@@ -348,6 +355,21 @@ function refreshStep3() {
   profBox.textContent = JSON.stringify({ preview_only: true, virtual_payer: true, ...profile }, null, 2);
 }
 
+/* ---------------- output reset ---------------- */
+// Removes every previous payout-request / simulated-payout output at once. Used when the
+// Pay Address validation input changes or fails (INVALID): a stale PREVIEW request and
+// Mint result must never stay on screen after a failed address check.
+function resetOutput() {
+  state.requestGenerated = false;
+  state.demo = null;
+  const out = $("demo-output");
+  out.classList.add("hidden");
+  out.innerHTML = "";
+  $("request-text").textContent = "";
+  $("profile-json").textContent = "";
+  refreshStep3();
+}
+
 /* ---------------- step 2: Pay Address via the real SDK ---------------- */
 function renderPayResult() {
   const box = $("pay-result");
@@ -438,10 +460,15 @@ function restoreSession() {
 function validateInput() {
   const v = $("validate-input").value.trim();
   const out = $("validate-result");
-  if (!v) { out.textContent = "Paste a Pay Address to check its format and integrity check."; return; }
+  if (!v) {
+    resetOutput();
+    out.textContent = "Paste a Pay Address to check its format and integrity check.";
+    return;
+  }
   let ok = false;
   try { ok = Anoma.isValidPayAddress(v); } catch { ok = false; }
   if (!ok) {
+    resetOutput();
     out.textContent = "✗ Not a valid AnomaPay Pay Address (format or integrity check failed) — the guard would return INVALID.";
     return;
   }
@@ -612,6 +639,11 @@ function wire() {
   });
   $("btn-validate").addEventListener("click", validateInput);
   $("validate-input").addEventListener("keydown", (ev) => { if (ev.key === "Enter") validateInput(); });
+  $("validate-input").addEventListener("input", () => {
+    // A changed validation input makes the previous verdict and any request / simulation output stale.
+    $("validate-result").textContent = "";
+    resetOutput();
+  });
 
   $("keep-session").addEventListener("change", () => {
     try {

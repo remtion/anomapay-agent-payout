@@ -162,6 +162,18 @@ check(
     return m && /\sdisabled(\s|>)/.test(m[0]);
   })
 );
+const appSrc = readFileSync(resolve(ROOT, "site/app.js"), "utf8");
+check(
+  "a changed or INVALID validation input clears the previous request and simulation output (resetOutput)",
+  /function resetOutput\(/.test(appSrc) && /validate-input"\)\.addEventListener\("input"/.test(appSrc) && /if \(!ok\) \{\s*resetOutput\(\);/.test(appSrc)
+);
+const detailSrc = appSrc.slice(appSrc.indexOf("function renderPlatformDetail("), appSrc.indexOf("/* ---------------- the payout guard"));
+check(
+  "virtual preview payer shows PREVIEW only — the UNCONFIRMED badge is hidden on the virtual path",
+  appSrc.includes("PREVIEW · Virtual payer accepts this demo route. No funds move.") &&
+    detailSrc.includes("e.virtual === true") &&
+    detailSrc.indexOf("e.virtual === true") < detailSrc.indexOf("payer acceptance UNCONFIRMED")
+);
 const bundle = existsSync(resolve(ROOT, "site/vendor/anoma-sdk.browser.js")) ? readFileSync(resolve(ROOT, "site/vendor/anoma-sdk.browser.js"), "utf8") : "";
 check("browser bundle points at its local WASM asset", bundle.includes("./assets/index_bg.wasm") && !bundle.includes("../../generated/web/wasm-bindgen/index_bg.wasm"));
 

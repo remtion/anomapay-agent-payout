@@ -143,6 +143,12 @@ with sync_playwright() as p:
     guard_text = page.inner_text("#guard-verdict")
     print("guard (virtual preview):", guard_text.replace("\n", " | ")[:180])
     assert "PREVIEW" in guard_text
+    # P1 regression: the virtual payer callout must NOT show the UNCONFIRMED badge next to PREVIEW
+    callout = page.inner_text("#fit-callout")
+    print("fit callout (virtual preview):", callout.replace("\n", " | ")[:160])
+    assert "UNCONFIRMED" not in callout, f"virtual payer callout still shows UNCONFIRMED: {callout[:160]}"
+    assert "PREVIEW · Virtual payer accepts this demo route. No funds move." in callout
+    assert "callout preview" in page.eval_on_selector("#fit-callout", "el => el.className")
     assert disabled(page, "#btn-copy-request") and disabled(page, "#btn-copy-profile") and disabled(page, "#btn-download-profile")
     assert not disabled(page, "#btn-gen-request"), "preview request generation should be enabled in PREVIEW"
     assert not disabled(page, "#btn-run-demo"), "simulation should be enabled in PREVIEW"
@@ -162,6 +168,38 @@ with sync_playwright() as p:
     assert "deposit wallet" in transfer_party and "Pay Address" in transfer_party
     lines = [l.strip() for l in transfer_party.split("\n") if l.strip()]
     assert lines[1] != lines[3], f"sender and receiver must differ: {lines[:4]}"
+
+    # P0 regression — exact repro: Preview → Generate payout request → Run demo payout →
+    # type `invalid-test-41` → Validate. The previous PREVIEW request and Mint result must be gone.
+    assert "PREVIEW ONLY" in page.inner_text("#request-text")
+    assert page.eval_on_selector("#demo-output", "el => !el.classList.contains('hidden') && el.innerHTML.length > 0")
+    page.fill("#validate-input", "invalid-test-41")
+    page.wait_for_function("document.getElementById('demo-output').classList.contains('hidden')")
+    assert "PREVIEW ONLY" not in page.inner_text("#request-text"), "input change must clear the PREVIEW request"
+    assert page.eval_on_selector("#demo-output", "el => el.classList.contains('hidden') && el.innerHTML === ''")
+    assert disabled(page, "#btn-copy-request") and disabled(page, "#btn-copy-profile") and disabled(page, "#btn-download-profile")
+    # Re-create the outputs, then fail Validate: outputs are removed immediately again and the INVALID message shows.
+    page.click("#btn-gen-request")
+    page.wait_for_function("document.getElementById('request-text').textContent.includes('PREVIEW ONLY')")
+    page.click("#btn-run-demo")
+    page.wait_for_selector(".flow .stepcell")
+    page.click("#btn-validate")
+    page.wait_for_function("document.getElementById('validate-result').textContent.startsWith('✗')")
+    print("validate invalid:", page.inner_text("#validate-result")[:90])
+    assert "INVALID" in page.inner_text("#validate-result")
+    assert "PREVIEW ONLY" not in page.inner_text("#request-text"), "failed Validate must clear the PREVIEW request"
+    assert page.eval_on_selector("#demo-output", "el => el.classList.contains('hidden') && el.innerHTML === ''")
+    assert page.eval_on_selector("#profile-json", "el => el.textContent.trim() === ''")
+    assert disabled(page, "#btn-copy-request") and disabled(page, "#btn-copy-profile") and disabled(page, "#btn-download-profile")
+    print("P0 resetOutput PASS: input change + failed Validate cleared PREVIEW request and demo output")
+
+    # Restore the PREVIEW output for the remaining screenshots (clear the validation field first).
+    page.fill("#validate-input", "")
+    page.click("#btn-gen-request")
+    page.wait_for_function("document.getElementById('request-text').textContent.includes('PREVIEW ONLY')")
+    page.click("#btn-run-demo")
+    page.wait_for_selector(".flow .stepcell")
+
     page.locator("#step-4").screenshot(path=os.path.join(OUT, "05-step4-private-view.png"))
     page.locator("#step-4").scroll_into_view_if_needed()
     page.screenshot(path=os.path.join(OUT, "06-full-view.png"), full_page=True)

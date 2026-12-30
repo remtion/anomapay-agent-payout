@@ -78,6 +78,8 @@ Anoma.decodePayAddress(payAddress);                  // → the same four public
 - **Payout guard:** `site/payout-guard.mjs` exports `assessPayout({ sameSupportedRoute, payerSupportsPayAddress, sdkValid })` →
   `BLOCKED` (route not supported), `INVALID` (SDK address check failed), `UNCONFIRMED` (route matches, payer acceptance unknown) or `PREVIEW` (virtual payer + supported route + valid address → **simulation only**). The first-screen **“Try a real payout mismatch”** button runs the 4-step Taskmarket · `USDC on Base` walkthrough and leaves Generate/Copy/Download disabled; **“Preview the allowed path (virtual payer)”** is the only way to reach `PREVIEW`.
 - Changing the platform clears the previous Pay Address (`resetPayState`) so the same address is not reused across payers.
+- Changing the Pay Address validation input — or failing `Validate` (`INVALID`) — immediately clears the previous payout request and simulated-payout output (`resetOutput`), so a stale `PREVIEW` request or Mint result never stays on screen next to an invalid address.
+- On the virtual preview payer path the route callout reads **`PREVIEW · Virtual payer accepts this demo route. No funds move.`** — the real-payer `UNCONFIRMED` badge is hidden there so the page never shows `UNCONFIRMED` and `PREVIEW` at the same time.
 - Node check (`npm run check`) verifies: encode/decode round-trip, deterministic seed, JSON keyring round-trip, mutated/garbage address rejection, and the built browser bundle pointing at its local WASM.
 
 ## 4. Privacy model (what the page claims — and does not)
@@ -100,8 +102,8 @@ Requires **Node.js 22+**.
 cd work/bnb-anomapay-20261230
 npm install                 # @anomaorg/anoma-app-sdk + viem + zod + esbuild (dev)
 npm run build               # build:data → site/data/*.json; build:site → SDK browser bundle + WASM; benchmark → data/benchmark-10-scenarios.json
-npm run check               # 37 offline checks → evidence/anoma-sdk-check.json
-npm test                    # 40 node:test cases
+npm run check               # 39 offline checks → evidence/anoma-sdk-check.json
+npm test                    # 42 node:test cases
 npm run benchmark           # 10-scenario before/after benchmark (AI/automation, not a human experiment)
 npm run serve               # http://127.0.0.1:8787/  (static server, no deps)
 ```
@@ -139,7 +141,7 @@ browser (site/)
 | **AnomaPay integration or use** | Real SDK keyring + Pay Address in the browser (`createUserKeyring` → `encodePayAddress` → `isValidPayAddress` → `decodePayAddress`), not a mock; the privacy model is quoted from the AnomaPay docs |
 | **Real user value** | A concrete audience (agent operators), a concrete list of payers (361 WPA entries, 23 observed payout records) and the exact wording to hand a Pay Address to a platform |
 | **Ease of use** | 5 steps on one page; copy buttons; per-platform "does AnomaPay fit?" callout; the first-screen 4-step mismatch walkthrough; validation of any pasted Pay Address |
-| **Quality of the result** | 37 offline checks, 40 tests, a 10-scenario before/after benchmark (re-measured after the guard patch), headless-browser smoke test with screenshots, honest scope (simulated vs real), zero-cost and offline-runnable |
+| **Quality of the result** | 39 offline checks, 42 tests, a 10-scenario before/after benchmark (re-measured after the guard patch), headless-browser smoke test with screenshots, honest scope (simulated vs real), zero-cost and offline-runnable |
 
 ## 8. Measured benchmark — 10 payout scenarios, before vs after
 

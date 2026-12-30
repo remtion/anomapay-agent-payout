@@ -60,6 +60,33 @@ test("session key storage is OFF by default and demo addresses disable copy", ()
   assert.ok(/btn-copy-address[^\n]*disabled = state\.addressKind === "demo"/.test(app) || /disabled = state\.addressKind === "demo"/.test(app));
 });
 
+test("a changed or INVALID validation input clears the previous request and simulation output", () => {
+  const app = readFileSync(site("app.js"), "utf8");
+  assert.ok(/function resetOutput\(/.test(app), "resetOutput() must exist");
+  const fn = app.slice(app.indexOf("function resetOutput("));
+  assert.ok(fn.includes("state.requestGenerated = false"));
+  assert.ok(fn.includes("state.demo = null"));
+  assert.ok(fn.includes("demo-output"));
+  assert.ok(fn.includes("request-text"));
+  assert.ok(fn.includes("profile-json"));
+  // Validate failure → resetOutput before the INVALID message
+  const validate = app.slice(app.indexOf("function validateInput("), app.indexOf("function copyText("));
+  const invalidBranch = validate.slice(validate.indexOf("if (!ok)"));
+  assert.ok(invalidBranch.indexOf("resetOutput()") > -1);
+  assert.ok(validate.includes("resetOutput();"));
+  // the validation input's change handler also resets immediately
+  assert.ok(app.includes('"validate-input").addEventListener("input"'));
+  assert.ok(app.slice(app.indexOf('"validate-input").addEventListener("input"')).includes("resetOutput();"));
+});
+
+test("virtual preview payer shows PREVIEW only — never the UNCONFIRMED badge beside it", () => {
+  const app = readFileSync(site("app.js"), "utf8");
+  assert.ok(app.includes("PREVIEW · Virtual payer accepts this demo route. No funds move."));
+  const detail = app.slice(app.indexOf("function renderPlatformDetail("), app.indexOf("/* ---------------- the payout guard"));
+  assert.ok(detail.includes("e.virtual === true"), "virtual payer must branch before the UNCONFIRMED label");
+  assert.ok(detail.indexOf("e.virtual === true") < detail.indexOf("payer acceptance UNCONFIRMED"));
+});
+
 test("step-3 request buttons start disabled and the page never claims a 'direct fit'", () => {
   const html = readFileSync(site("index.html"), "utf8");
   const demo = readFileSync(site("demo-core.js"), "utf8");

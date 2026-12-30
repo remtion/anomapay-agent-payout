@@ -135,6 +135,7 @@ td.name span { color: var(--muted); font-size: 11.5px; }
 .callout.neutral { background: #f5f7fa; color: var(--muted); }
 .callout.direct { background: #e7f6f1; border-color: #b8e0d6; color: #0c4f48; }
 .callout.route-match { background: #eef3ff; border-color: #c5d4fb; color: #1f3f8f; }
+.callout.preview { background: #e7f6f1; border-color: #b8e0d6; color: #0c4f48; }
 .callout.network-only, .callout.token-only { background: #fff4dd; border-color: #f0d9a6; color: #6b4700; }
 .callout.none { background: #fff1ef; border-color: #f3c7c1; color: #7a2018; }
 .callout.unknown { background: #f5f7fa; color: #3d4a57; }

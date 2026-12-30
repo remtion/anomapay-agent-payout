@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T23:16:17.780Z",
+  "generated_at": "2026-12-30T23:37:54.955Z",
   "checks": [
     {
       "name": "SDK createUserKeyringFromIkm + encodePayAddress produces a Pay Address",
@@ -130,6 +130,14 @@
     },
     {
       "name": "step-3 request buttons and simulate start disabled in the HTML",
+      "pass": true
+    },
+    {
+      "name": "a changed or INVALID validation input clears the previous request and simulation output (resetOutput)",
+      "pass": true
+    },
+    {
+      "name": "virtual preview payer shows PREVIEW only — the UNCONFIRMED badge is hidden on the virtual path",
       "pass": true
     },
     {
