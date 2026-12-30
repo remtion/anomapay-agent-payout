@@ -24,7 +24,8 @@ Results are also rendered on the page (section **"10 payout scenarios — before
 |---|---|---|
 | Receive identity | One `0x` EVM address reused on every platform and sub-agent | A fresh AnomaPay **Pay Address** per platform / agent, generated in the browser with `@anomaorg/anoma-app-sdk` (`createUserKeyring*` → `encodePayAddress`) |
 | Validation | `/^0x[0-9a-fA-F]{40}$/` — the format check typical payout forms and payout scripts run | `Anoma.isValidPayAddress()` — the SDK's real integrity (CRC) check, plus `decodePayAddress` |
-| Hand-off | Paste the address | Payout request message + machine-readable `anoma-payout-profile/1` JSON (Pay Address only) |
+| Payout guard | none | `site/payout-guard.mjs` — `assessPayout({ sameSupportedRoute, payerSupportsPayAddress, sdkValid })` → `BLOCKED` / `INVALID` / `UNCONFIRMED` / `PREVIEW`. Every MVP payout step runs through it; the benchmark's fictional payers are virtual preview payers (`USDC on BNB Smart Chain`, payer accepts a Pay Address), so a valid Pay Address yields `PREVIEW` (**simulation only** — request preview, not copied or sent) and a mutated address yields `INVALID` (generation/copy disabled) |
+| Hand-off | Paste the address | Preview of the payout request message + machine-readable `anoma-payout-profile/1` JSON (Pay Address only) — only in `PREVIEW`, never copied or withdrawn |
 | Proof | Share the block-explorer transaction link publicly | Parties-view payment statement (amount + payment reference); no public tx link |
 | Visibility guidance | "The explorer shows From, To, Amount and Tx hash to anyone." | Step-4 public-observer / parties view from the published AnomaPay privacy model + its caveats (`docs/PRIVACY-MODEL.md`) |
 
@@ -47,6 +48,15 @@ MVP assumptions (in `arms.mvp.assumptions`):
   and the page's guidance discloses all of them.
 - In **S10** the agent unshields to its EVM wallet to move the funds; that withdrawal is
   counted as **one exposure** because the model does not hide unshielding.
+- **Re-measured 2026-12-31 after the payout-guard patch**: every MVP scenario now includes a
+  payout-guard step (`assessPayout`). The three fictional benchmark payers (AgentPit Jingle
+  Brawl, BountyX Weekly, ContestY Cup — USDC on BNB Smart Chain) are **virtual preview
+  payers**: `sameSupportedRoute=true`, `payerSupportsPayAddress=true`, `sdkValid` is the real
+  SDK check. Valid Pay Address → `PREVIEW` (simulation only; the request message is a
+  clearly-labelled preview, not copied or sent); mutated Pay Address (S02) → `INVALID`
+  (generation/copy disabled). A **real** WPA platform is `UNCONFIRMED` until the payer confirms
+  it accepts an AnomaPay Pay Address, and an unsupported route such as Taskmarket's `USDC on
+  Base` is `BLOCKED`. Per-scenario guard status is recorded in `guard_model.per_scenario`.
 
 ---
 
@@ -91,7 +101,9 @@ All four metrics are computed from the **actual artifacts the scripted workflow 
    income history, cross-platform linkability, shield/unshield address visibility, service
    witness metadata, pool total, transfer existence, timing correlation.
 4. **Steps** (`steps`)
-   Operator / automation actions executed in the scenario.
+   Operator / automation actions executed in the scenario. In the re-measured MVP arm this
+   includes the payout-guard step in every scenario: 13 `PREVIEW` guard steps (one in each
+   single-payout scenario, three each in S05 and S08) + 1 `INVALID` guard step in S02 = 14.
 5. **Script time** (`automation_time_ms`)
    Wall-clock time to execute the scripted workflow on one machine: median of 30 runs after 3
    warm-ups. It includes the real SDK (`isValidPayAddress`, WASM) calls in the MVP arm.
@@ -101,30 +113,32 @@ All four metrics are computed from the **actual artifacts the scripted workflow 
 
 ## 4. Recorded result (deterministic fields; times vary by machine)
 
+**Re-measured 2026-12-31 08:13 KST** (after the payout-guard patch; `generated_at` in the JSON).
+
 | Metric (10 scenarios, total) | Public wallet (baseline) | Agent Payout Page (AnomaPay SDK) |
 |---|---:|---:|
 | Privacy exposure events | **32** | **1** (the S10 unshield, as documented) |
 | Receive-address errors caught | 4 / 8 (50%) | **8 / 8 (100%)** |
 | Valid addresses falsely rejected | 0 / 4 | 0 / 4 |
 | Visibility misunderstandings | 11 of 23 checks | **0 of 27 checks** |
-| Steps (operator / automation actions) | 36 | 45 |
+| Steps (operator / automation actions) | 36 | **59** (was 45 before the guard: +14 guard steps) |
 | Script time, median of 30 runs | ~0.01 ms | ~0.4 ms (SDK WASM validation) |
 
 Per scenario (exposures · errors caught · misunderstandings · steps):
 
-| # | Baseline | MVP |
-|---|---|---|
-| S01 | 3 · — · 1 · 3 | 0 · — · 0 · 4 |
-| S02 | 2 · 0/2 · — · 3 | 0 · 2/2 · — · 1 |
-| S03 | 2 · 4/4 · — · 3 | 0 · 4/4 · — · 3 |
-| S04 | 3 · — · 2 · 3 | 0 · — · 0 · 4 |
-| S05 | 6 · — · 2 · 6 | 0 · — · 0 · 9 |
-| S06 | 3 · — · 1 · 3 | 0 · — · 0 · 3 |
-| S07 | 2 · — · 2 · 3 | 0 · — · 0 · 4 |
-| S08 | 6 · — · 2 · 6 | 0 · — · 0 · 9 |
-| S09 | 2 · 0/2 · — · 3 | 0 · 2/2 · — · 3 |
-| S10 | 3 · — · 1 · 3 | 1 · — · 0 · 5 |
-| **Total** | **32 · 4/8 · 11 · 36** | **1 · 8/8 · 0 · 45** |
+| # | Baseline | MVP | MVP guard |
+|---|---|---|---|
+| S01 | 3 · — · 1 · 3 | 0 · — · 0 · 5 | PREVIEW |
+| S02 | 2 · 0/2 · — · 3 | 0 · 2/2 · — · 2 | INVALID |
+| S03 | 2 · 4/4 · — · 3 | 0 · 4/4 · — · 4 | PREVIEW |
+| S04 | 3 · — · 2 · 3 | 0 · — · 0 · 5 | PREVIEW |
+| S05 | 6 · — · 2 · 6 | 0 · — · 0 · 12 | PREVIEW |
+| S06 | 3 · — · 1 · 3 | 0 · — · 0 · 4 | PREVIEW |
+| S07 | 2 · — · 2 · 3 | 0 · — · 0 · 5 | PREVIEW |
+| S08 | 6 · — · 2 · 6 | 0 · — · 0 · 12 | PREVIEW |
+| S09 | 2 · 0/2 · — · 3 | 0 · 2/2 · — · 4 | PREVIEW |
+| S10 | 3 · — · 1 · 3 | 1 · — · 0 · 6 | PREVIEW |
+| **Total** | **32 · 4/8 · 11 · 36** | **1 · 8/8 · 0 · 59** | 9 scenarios PREVIEW + S02 INVALID |
 
 The exact recorded artefact — every step, address preview, visibility check and timing sample —
 is in [`../data/benchmark-10-scenarios.json`](../data/benchmark-10-scenarios.json)
@@ -144,7 +158,8 @@ is in [`../data/benchmark-10-scenarios.json`](../data/benchmark-10-scenarios.jso
   was no human study. The baseline is a documented model of the common public-wallet workflow,
   and the MVP's visibility claims come from the AnomaPay documentation, not from an on-chain
   observation.
-- **Honest costs of the MVP** are in the table too: it adds 9 steps across the 10 scenarios
-  (generating and validating a fresh Pay Address) and its scripted time is higher because the
-  real SDK validates every address. It also does not hide shielding / unshielding (S10), the
-  pool total, service-side witness data or timing correlation — all disclosed in the page.
+- **Honest costs of the MVP** are in the table too: it adds 23 steps across the 10 scenarios
+  (generating and validating a fresh Pay Address, plus the 14 payout-guard steps added in the
+  2026-12-31 re-measurement) and its scripted time is higher because the real SDK validates
+  every address. It also does not hide shielding / unshielding (S10), the pool total,
+  service-side witness data or timing correlation — all disclosed in the page.

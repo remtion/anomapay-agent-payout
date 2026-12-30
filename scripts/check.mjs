@@ -11,11 +11,13 @@ import { fileURLToPath } from "node:url";
 import * as Anoma from "@anomaorg/anoma-app-sdk";
 import {
   ANOMAPAY,
+  VIRTUAL_PREVIEW_PAYER,
   classifyPlatform,
   buildPayoutRequest,
   buildPayoutProfile,
   simulateShieldedPayout,
 } from "../site/demo-core.js";
+import { assessPayout, guardInputs } from "../site/payout-guard.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = { generated_at: new Date().toISOString(), checks: [] };
@@ -84,12 +86,41 @@ out.wpa = {
 };
 check("WPA snapshot loaded", entries.length > 300, `${entries.length} entries, generated_at ${platforms.generated_at}`);
 check("platform ids are unique", new Set(entries.map((e) => e.id)).size === entries.length);
-const directSamples = entries
-  .filter((e) => classifyPlatform(e).fit === "direct")
+const routeSamples = entries
+  .filter((e) => classifyPlatform(e).fit === "route-match")
   .slice(0, 8)
   .map((e) => ({ id: e.id, name: e.name, rail: e.payout.rail, chain: e.payout.chain, network: classifyPlatform(e).network.label, token: classifyPlatform(e).token }));
-out.wpa.directSamples = directSamples;
+out.wpa.routeMatchSamples = routeSamples;
 console.log("      AnomaPay fit counts:", JSON.stringify(fitCounts));
+
+// --- 2b. payout guard: BLOCKED / UNCONFIRMED / INVALID / PREVIEW ---
+const taskmarket = entries.find((e) => e.id === "taskmarket-dev") || entries.find((e) => /taskmarket/i.test(e.name));
+const tmFit = taskmarket ? classifyPlatform(taskmarket) : null;
+const tmGuard = taskmarket ? assessPayout(guardInputs(tmFit, { payerSupportsPayAddress: true, sdkValid: true })) : null;
+check(
+  "payout guard BLOCKED for Taskmarket (USDC on Base) even with an SDK-valid address",
+  !!tmGuard && tmGuard.status === "BLOCKED" && tmGuard.allow.generatePreview === false && tmGuard.allow.copyMessage === false && tmGuard.allow.downloadProfile === false && tmGuard.allow.simulate === false,
+  tmGuard ? `status ${tmGuard.status} · allow ${JSON.stringify(tmGuard.allow)}` : "Taskmarket entry missing"
+);
+const bscSample = entries.find((e) => classifyPlatform(e).fit === "route-match");
+const bscGuard = bscSample ? assessPayout(guardInputs(classifyPlatform(bscSample), { payerSupportsPayAddress: false, sdkValid: true })) : null;
+check(
+  "payout guard UNCONFIRMED for a matching token+chain when payer acceptance is unknown",
+  !!bscGuard && bscGuard.status === "UNCONFIRMED" && bscGuard.allow.generatePreview === false && bscGuard.allow.copyMessage === false,
+  bscGuard ? `${bscSample.id}: ${bscGuard.status}` : "no route-match entry"
+);
+const invalidGuard = assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: false });
+check(
+  "payout guard INVALID when the SDK address check fails",
+  invalidGuard.status === "INVALID" && invalidGuard.allow.generatePreview === false && invalidGuard.allow.copyMessage === false
+);
+const previewGuard = assessPayout(guardInputs(classifyPlatform(VIRTUAL_PREVIEW_PAYER), { payerSupportsPayAddress: true, sdkValid: true }));
+check(
+  "payout guard PREVIEW allows simulation only (virtual payer)",
+  previewGuard.status === "PREVIEW" && previewGuard.allow.simulate === true && previewGuard.allow.copyMessage === false && previewGuard.allow.downloadProfile === false && previewGuard.allow.copyProfile === false,
+  `status ${previewGuard.status} · allow ${JSON.stringify(previewGuard.allow)}`
+);
+out.guard = { taskmarket: tmGuard, routeMatchSample: bscGuard, invalid: invalidGuard, preview: previewGuard };
 
 // --- 3. payout hand-off + simulated flow ---
 const request = buildPayoutRequest({ platformName: "AgentPit Jingle Brawl", payAddress, networkLabel: "BNB Smart Chain", token: "USDC" });
@@ -103,6 +134,9 @@ const transferStep = demo.steps[1];
 const publicHiddenOk = transferStep.publicView.filter((f) => f.sees === "hidden").length >= 3 && !transferStep.publicView.some((f) => String(f.value).includes(payAddress) || String(f.value).includes("25.00"));
 check("public view of the private transfer hides amount, sender, receiver", publicHiddenOk);
 check("party view of the private transfer shows amount and the agent's Pay Address tail", transferStep.partyView.some((f) => f.value.includes("25.00")) && transferStep.partyView.some((f) => f.value.includes("…" + payAddress.slice(-6))));
+const fromRow = transferStep.partyView.find((f) => f.label === "From").value;
+const toRow = transferStep.partyView.find((f) => f.label === "To").value;
+check("simulator shows two different shortened addresses for sender and receiver", fromRow !== toRow && !fromRow.includes(payAddress.slice(-6)) && toRow.includes(payAddress.slice(-6)), `from ${fromRow.slice(0, 40)} · to ${toRow.slice(-28)}`);
 check("simulation is labelled simulated and cites the privacy model", demo.simulated === true && demo.disclosure.includes("docs.anoma.net/anoma-pay-privacy-guarantees"));
 out.demo = {
   summary: { amount: demo.amount, token: demo.token, network: demo.network.label, ids: demo.ids },
@@ -113,9 +147,21 @@ out.sampleRequest = request;
 out.sampleProfile = profile;
 
 // --- 4. built site artefacts ---
-for (const f of ["site/index.html", "site/app.js", "site/demo-core.js", "site/styles.css", "site/vendor/anoma-sdk.browser.js", "site/vendor/assets/index_bg.wasm"]) {
+for (const f of ["site/index.html", "site/app.js", "site/demo-core.js", "site/payout-guard.mjs", "site/styles.css", "site/vendor/anoma-sdk.browser.js", "site/vendor/assets/index_bg.wasm"]) {
   check(`built file exists: ${f}`, existsSync(resolve(ROOT, f)));
 }
+const siteHtml = readFileSync(resolve(ROOT, "site/index.html"), "utf8");
+check(
+  "first screen has the 'Try a real payout mismatch' scenario; keep-session is OFF by default",
+  siteHtml.includes('id="btn-try-mismatch"') && siteHtml.includes("Try a real payout mismatch") && !/<input[^>]*id="keep-session"[^>]*\schecked/.test(siteHtml)
+);
+check(
+  "step-3 request buttons and simulate start disabled in the HTML",
+  ["btn-gen-request", "btn-copy-request", "btn-copy-profile", "btn-download-profile", "btn-run-demo"].every((id) => {
+    const m = siteHtml.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`));
+    return m && /\sdisabled(\s|>)/.test(m[0]);
+  })
+);
 const bundle = existsSync(resolve(ROOT, "site/vendor/anoma-sdk.browser.js")) ? readFileSync(resolve(ROOT, "site/vendor/anoma-sdk.browser.js"), "utf8") : "";
 check("browser bundle points at its local WASM asset", bundle.includes("./assets/index_bg.wasm") && !bundle.includes("../../generated/web/wasm-bindgen/index_bg.wasm"));
 

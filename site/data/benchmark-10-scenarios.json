@@ -1,6 +1,6 @@
 {
   "schema": "anoma-payout-benchmark/1",
-  "generated_at": "2026-12-30T11:03:09.848Z",
+  "generated_at": "2026-12-30T23:13:42.380Z",
   "title": "Agent Payout Page — 10 payout scenarios, before vs after (AI/automation benchmark)",
   "disclosure": "AI/automation benchmark — not an external human experiment. Every number here is produced by a deterministic script that runs the same 10 scenarios through two scripted workflows (public-wallet baseline vs Agent Payout Page / AnomaPay SDK). No human participants were recruited, surveyed or timed; the wall-clock times are script execution time on one machine, not human task time.",
   "methodology_doc": "docs/BENCHMARK.md",
@@ -18,18 +18,19 @@
     "mvp": {
       "id": "mvp",
       "name": "Agent Payout Page (AnomaPay SDK)",
-      "description": "Pick the payer in the Who Pays Agents list, generate an AnomaPay Pay Address with @anomaorg/anoma-app-sdk in the browser, validate it with isValidPayAddress, hand over the payout request / anoma-payout-profile/1 JSON, and read the public-vs-parties privacy view.",
+      "description": "Pick the payer in the Who Pays Agents list, generate an AnomaPay Pay Address with @anomaorg/anoma-app-sdk in the browser, validate it with isValidPayAddress, run the payout guard (site/payout-guard.mjs: assessPayout → BLOCKED / INVALID / UNCONFIRMED / PREVIEW), preview the payout request / anoma-payout-profile/1 JSON only when PREVIEW, and read the public-vs-parties privacy view.",
       "sdk": "@anomaorg/anoma-app-sdk@2.0.1",
       "assumptions": [
         "Pay Addresses are generated with the real SDK from public demo seeds (never for real funds); a fresh keyring is used per platform or agent.",
         "The privacy model is the published AnomaPay privacy guarantees (docs.anoma.net/anoma-pay-privacy-guarantees, accessed 2026-12-30) as encoded in the page's step-4 simulator.",
         "An internal (shielded → shielded) transfer hides amount, sender and receiver; shielding / unshielding, the pool total, the transfer's existence, service-side witness data and timing correlation remain visible — all disclosed in the page's guidance and counted in the misunderstanding metric.",
-        "For S10 the agent unshields to its EVM wallet to move the funds, so that withdrawal is counted as one exposure (the model does not hide unshielding)."
+        "For S10 the agent unshields to its EVM wallet to move the funds, so that withdrawal is counted as one exposure (the model does not hide unshielding).",
+        "Every MVP payout request passes the payout guard (site/payout-guard.mjs assessPayout({ sameSupportedRoute, payerSupportsPayAddress, sdkValid })). The three fictional benchmark payers are virtual preview payers: the route is USDC on BNB Smart Chain (supported) and the payer is marked as accepting a Pay Address — so an SDK-valid address returns PREVIEW (simulation only; request preview, not copied or sent) and a mutated address returns INVALID (generation/copy disabled). A real WPA platform is UNCONFIRMED (payer acceptance not confirmed), and a non-V1 route such as USDC on Base is BLOCKED."
       ]
     }
   },
   "environment": {
-    "node": "v22.14.0",
+    "node": "v22.19.0",
     "platform": "linux",
     "arch": "x64",
     "iterations_per_scenario": 30,
@@ -42,8 +43,67 @@
     "privacy_exposure_choices": "Number of workflow steps whose artifact shared outside the agent's own client carries a public-chain identifier (0x address or tx hash) or the payout amount on a public/chain channel. The AnomaPay Pay Address is a shielded payout identity, not a public-chain identifier, so handing it over is not counted.",
     "address_error_detection": "Share of injected malformed receive addresses (1-character change, adjacent swap, truncation, extra character, free text, chat-wrapped text) rejected before any payout is sent. Valid-address controls are reported separately as false positives.",
     "visibility_misunderstandings": "Number of visibility facts a public observer can objectively learn from the artifacts the workflow shared, that the workflow's own guidance does not disclose (exposed && !disclosed). Counted from the actual generated artifacts and guidance text, not from an opinion survey.",
-    "steps": "Number of operator/automation actions executed in the scenario.",
+    "steps": "Number of operator/automation actions executed in the scenario — for the MVP arm this includes the payout-guard step in every scenario: 13 PREVIEW guard steps (one in each single-payout scenario, three each in S05 and S08) plus 1 INVALID guard step in S02 — 14 in total, taking MVP steps from 45 (pre-guard run) to 59.",
     "time_ms": "Wall-clock time to execute the scripted workflow on this machine (median of 30 runs after 3 warm-ups). Automation basis only — includes the real SDK validation calls in the MVP arm; it is not human task time."
+  },
+  "guard_model": {
+    "module": "site/payout-guard.mjs",
+    "function": "assessPayout({ sameSupportedRoute, payerSupportsPayAddress, sdkValid })",
+    "statuses": [
+      "BLOCKED",
+      "UNCONFIRMED",
+      "INVALID",
+      "PREVIEW"
+    ],
+    "policy": {
+      "BLOCKED": "unsupported chain/network — generation, copy, download and simulation disabled",
+      "INVALID": "SDK isValidPayAddress failed — generation, copy, download and simulation disabled",
+      "UNCONFIRMED": "token+chain match, payer acceptance not confirmed — generation, copy, download and simulation disabled",
+      "PREVIEW": "virtual payer + supported route + SDK-valid address — simulation only (preview message allowed; copy/download disabled)"
+    },
+    "benchmark_payers": "virtual preview payers (USDC on BNB Smart Chain; payer marked as accepting a Pay Address) — the benchmark is not a real payout",
+    "per_scenario": [
+      {
+        "id": "S01",
+        "mvp_guard_status": "PREVIEW"
+      },
+      {
+        "id": "S02",
+        "mvp_guard_status": "INVALID"
+      },
+      {
+        "id": "S03",
+        "mvp_guard_status": "PREVIEW"
+      },
+      {
+        "id": "S04",
+        "mvp_guard_status": "PREVIEW"
+      },
+      {
+        "id": "S05",
+        "mvp_guard_status": "PREVIEW"
+      },
+      {
+        "id": "S06",
+        "mvp_guard_status": "PREVIEW"
+      },
+      {
+        "id": "S07",
+        "mvp_guard_status": "PREVIEW"
+      },
+      {
+        "id": "S08",
+        "mvp_guard_status": "PREVIEW"
+      },
+      {
+        "id": "S09",
+        "mvp_guard_status": "PREVIEW"
+      },
+      {
+        "id": "S10",
+        "mvp_guard_status": "PREVIEW"
+      }
+    ]
   },
   "totals": {
     "baseline": {
@@ -58,7 +118,7 @@
       "visibility_misunderstandings": 11,
       "visibility_misunderstanding_rate": 0.4783,
       "steps": 36,
-      "automation_time_ms_median_total": 0.0108
+      "automation_time_ms_median_total": 0.0122
     },
     "mvp": {
       "privacy_exposure_choices": 1,
@@ -71,8 +131,8 @@
       "visibility_questions": 27,
       "visibility_misunderstandings": 0,
       "visibility_misunderstanding_rate": 0,
-      "steps": 45,
-      "automation_time_ms_median_total": 0.4053
+      "steps": 59,
+      "automation_time_ms_median_total": 0.4268
     }
   },
   "scenarios": [
@@ -152,11 +212,12 @@
           }
         ],
         "validation_control": null,
+        "guard_status": null,
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0013,
-          "min_ms": 0.0012,
-          "max_ms": 0.0775
+          "median_ms": 0.0022,
+          "min_ms": 0.0015,
+          "max_ms": 0.0842
         }
       },
       "mvp": {
@@ -196,10 +257,10 @@
             "misunderstanding": false
           }
         ],
-        "steps": 4,
+        "steps": 5,
         "step_list": [
           {
-            "action": "Pick who owes the agent in the Who Pays Agents list (fit check)",
+            "action": "Pick who owes the agent in the Who Pays Agents list — route-match only (payer acceptance UNCONFIRMED for a real platform; this benchmark payer is a virtual preview payer)",
             "channel": "private"
           },
           {
@@ -207,11 +268,15 @@
             "channel": "private"
           },
           {
-            "action": "Send the payout request message (Pay Address + network + token)",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "Platform pays into the shielded pool (internal transfer)",
+            "action": "Simulated: platform pays into the shielded pool (internal transfer — simulation only)",
             "channel": "chain"
           }
         ],
@@ -228,11 +293,12 @@
           }
         ],
         "validation_control": null,
+        "guard_status": "PREVIEW",
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0364,
-          "min_ms": 0.0337,
-          "max_ms": 0.3776
+          "median_ms": 0.0375,
+          "min_ms": 0.035,
+          "max_ms": 0.5118
         }
       }
     },
@@ -303,11 +369,12 @@
           "false_positive_if_valid": false,
           "note": "well-formed lowercase EVM address"
         },
+        "guard_status": null,
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0019,
-          "min_ms": 0.0019,
-          "max_ms": 0.0085
+          "median_ms": 0.0021,
+          "min_ms": 0.002,
+          "max_ms": 0.0095
         }
       },
       "mvp": {
@@ -322,10 +389,14 @@
         "visibility_misunderstandings": 0,
         "misunderstanding_facts": [],
         "visibility": [],
-        "steps": 1,
+        "steps": 2,
         "step_list": [
           {
             "action": "Validate the pasted Pay Address with isValidPayAddress (SDK, WASM)",
+            "channel": "private"
+          },
+          {
+            "action": "Run the payout guard on the mutated address: assessPayout({ …, sdkValid: false }) → INVALID",
             "channel": "private"
           }
         ],
@@ -361,11 +432,12 @@
           "false_positive_if_valid": false,
           "note": "well-formed 184-character Pay Address"
         },
+        "guard_status": "INVALID",
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.1017,
-          "min_ms": 0.0966,
-          "max_ms": 0.1664
+          "median_ms": 0.1022,
+          "min_ms": 0.099,
+          "max_ms": 0.1435
         }
       }
     },
@@ -456,11 +528,12 @@
           "false_positive_if_valid": false,
           "note": "well-formed lowercase EVM address"
         },
+        "guard_status": null,
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0025,
-          "min_ms": 0.0025,
-          "max_ms": 0.0078
+          "median_ms": 0.0027,
+          "min_ms": 0.0026,
+          "max_ms": 0.0085
         }
       },
       "mvp": {
@@ -475,18 +548,22 @@
         "visibility_misunderstandings": 0,
         "misunderstanding_facts": [],
         "visibility": [],
-        "steps": 3,
+        "steps": 4,
         "step_list": [
           {
             "action": "Validate 4 malformed inputs with isValidPayAddress (SDK, WASM)",
             "channel": "private"
           },
           {
-            "action": "Send the payout request message (Pay Address + network + token)",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "Platform pays into the shielded pool (internal transfer)",
+            "action": "Simulated: platform pays into the shielded pool (internal transfer — simulation only)",
             "channel": "chain"
           }
         ],
@@ -542,11 +619,12 @@
           "false_positive_if_valid": false,
           "note": "well-formed 184-character Pay Address"
         },
+        "guard_status": "PREVIEW",
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.1002,
-          "min_ms": 0.0936,
-          "max_ms": 0.1403
+          "median_ms": 0.0964,
+          "min_ms": 0.0939,
+          "max_ms": 0.1402
         }
       }
     },
@@ -610,11 +688,12 @@
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": null,
         "automation_time_ms": {
           "iterations": 30,
           "median_ms": 0.0004,
           "min_ms": 0.0004,
-          "max_ms": 0.0093
+          "max_ms": 0.0078
         }
       },
       "mvp": {
@@ -648,18 +727,22 @@
             "misunderstanding": false
           }
         ],
-        "steps": 4,
+        "steps": 5,
         "step_list": [
           {
             "action": "Generate an AnomaPay Pay Address (fresh keyring)",
             "channel": "private"
           },
           {
-            "action": "Send the payout request message",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "Platform pays into the shielded pool (internal transfer)",
+            "action": "Simulated: platform pays into the shielded pool (internal transfer — simulation only)",
             "channel": "chain"
           },
           {
@@ -669,11 +752,12 @@
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": "PREVIEW",
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0066,
-          "min_ms": 0.0057,
-          "max_ms": 0.0133
+          "median_ms": 0.0064,
+          "min_ms": 0.0054,
+          "max_ms": 0.0355
         }
       }
     },
@@ -752,11 +836,12 @@
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": null,
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0007,
+          "median_ms": 0.0008,
           "min_ms": 0.0007,
-          "max_ms": 0.0034
+          "max_ms": 0.0036
         }
       },
       "mvp": {
@@ -790,18 +875,22 @@
             "misunderstanding": false
           }
         ],
-        "steps": 9,
+        "steps": 12,
         "step_list": [
           {
             "action": "Generate a fresh Pay Address for AgentPit Jingle Brawl",
             "channel": "private"
           },
           {
-            "action": "Send the payout request message to AgentPit Jingle Brawl",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message to AgentPit Jingle Brawl (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "AgentPit Jingle Brawl pays into the shielded pool (internal transfer)",
+            "action": "Simulated: AgentPit Jingle Brawl pays into the shielded pool (internal transfer — simulation only)",
             "channel": "chain"
           },
           {
@@ -809,11 +898,15 @@
             "channel": "private"
           },
           {
-            "action": "Send the payout request message to BountyX Weekly",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message to BountyX Weekly (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "BountyX Weekly pays into the shielded pool (internal transfer)",
+            "action": "Simulated: BountyX Weekly pays into the shielded pool (internal transfer — simulation only)",
             "channel": "chain"
           },
           {
@@ -821,21 +914,26 @@
             "channel": "private"
           },
           {
-            "action": "Send the payout request message to ContestY Cup",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message to ContestY Cup (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "ContestY Cup pays into the shielded pool (internal transfer)",
+            "action": "Simulated: ContestY Cup pays into the shielded pool (internal transfer — simulation only)",
             "channel": "chain"
           }
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": "PREVIEW",
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0224,
-          "min_ms": 0.0198,
-          "max_ms": 1.9961
+          "median_ms": 0.0231,
+          "min_ms": 0.0185,
+          "max_ms": 0.0913
         }
       }
     },
@@ -892,11 +990,12 @@
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": null,
         "automation_time_ms": {
           "iterations": 30,
           "median_ms": 0.0004,
-          "min_ms": 0.0003,
-          "max_ms": 0.0422
+          "min_ms": 0.0004,
+          "max_ms": 0.024
         }
       },
       "mvp": {
@@ -924,28 +1023,33 @@
             "misunderstanding": false
           }
         ],
-        "steps": 3,
+        "steps": 4,
         "step_list": [
           {
             "action": "Generate an AnomaPay Pay Address (fresh keyring)",
             "channel": "private"
           },
           {
-            "action": "Send the payout request message",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "Reply to support with the Pay Address and the anoma-payout-profile/1 JSON",
+            "action": "Reply to support with the Pay Address and the anoma-payout-profile/1 JSON (PREVIEW only — not copied or sent)",
             "channel": "platform"
           }
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": "PREVIEW",
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0075,
-          "min_ms": 0.0063,
-          "max_ms": 0.0249
+          "median_ms": 0.0106,
+          "min_ms": 0.0065,
+          "max_ms": 0.153
         }
       }
     },
@@ -1026,11 +1130,12 @@
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": null,
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0004,
+          "median_ms": 0.0003,
           "min_ms": 0.0003,
-          "max_ms": 0.0059
+          "max_ms": 0.0079
         }
       },
       "mvp": {
@@ -1106,10 +1211,10 @@
             "misunderstanding": false
           }
         ],
-        "steps": 4,
+        "steps": 5,
         "step_list": [
           {
-            "action": "Pick who owes the agent in the Who Pays Agents list (fit check)",
+            "action": "Pick who owes the agent in the Who Pays Agents list — route-match only (payer acceptance UNCONFIRMED for a real platform; this benchmark payer is a virtual preview payer)",
             "channel": "private"
           },
           {
@@ -1117,7 +1222,11 @@
             "channel": "private"
           },
           {
-            "action": "Send the payout request message",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
@@ -1127,11 +1236,12 @@
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": "PREVIEW",
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0071,
-          "min_ms": 0.0062,
-          "max_ms": 0.0364
+          "median_ms": 0.0075,
+          "min_ms": 0.0064,
+          "max_ms": 0.0439
         }
       }
     },
@@ -1204,11 +1314,12 @@
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": null,
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0008,
+          "median_ms": 0.0009,
           "min_ms": 0.0008,
-          "max_ms": 0.0038
+          "max_ms": 0.004
         }
       },
       "mvp": {
@@ -1236,18 +1347,22 @@
             "misunderstanding": false
           }
         ],
-        "steps": 9,
+        "steps": 12,
         "step_list": [
           {
             "action": "Generate a fresh Pay Address for agent A (AgentPit Jingle Brawl)",
             "channel": "private"
           },
           {
-            "action": "Send the payout request message for agent A",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message for agent A (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "AgentPit Jingle Brawl pays agent A into the shielded pool",
+            "action": "Simulated: AgentPit Jingle Brawl pays agent A into the shielded pool (internal transfer — simulation only)",
             "channel": "chain"
           },
           {
@@ -1255,11 +1370,15 @@
             "channel": "private"
           },
           {
-            "action": "Send the payout request message for agent B",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message for agent B (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "BountyX Weekly pays agent B into the shielded pool",
+            "action": "Simulated: BountyX Weekly pays agent B into the shielded pool (internal transfer — simulation only)",
             "channel": "chain"
           },
           {
@@ -1267,21 +1386,26 @@
             "channel": "private"
           },
           {
-            "action": "Send the payout request message for agent C",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message for agent C (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "ContestY Cup pays agent C into the shielded pool",
+            "action": "Simulated: ContestY Cup pays agent C into the shielded pool (internal transfer — simulation only)",
             "channel": "chain"
           }
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": "PREVIEW",
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.021,
-          "min_ms": 0.0187,
-          "max_ms": 0.0511
+          "median_ms": 0.0218,
+          "min_ms": 0.0189,
+          "max_ms": 0.0644
         }
       }
     },
@@ -1352,11 +1476,12 @@
           "false_positive_if_valid": false,
           "note": "well-formed lowercase EVM address"
         },
+        "guard_status": null,
         "automation_time_ms": {
           "iterations": 30,
           "median_ms": 0.002,
-          "min_ms": 0.0019,
-          "max_ms": 0.0071
+          "min_ms": 0.002,
+          "max_ms": 0.0173
         }
       },
       "mvp": {
@@ -1371,7 +1496,7 @@
         "visibility_misunderstandings": 0,
         "misunderstanding_facts": [],
         "visibility": [],
-        "steps": 3,
+        "steps": 4,
         "step_list": [
           {
             "action": "Validate the forwarded Pay Address with isValidPayAddress before release",
@@ -1382,7 +1507,11 @@
             "channel": "private"
           },
           {
-            "action": "Send the payout request message",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           }
         ],
@@ -1418,11 +1547,12 @@
           "false_positive_if_valid": false,
           "note": "well-formed 184-character Pay Address"
         },
+        "guard_status": "PREVIEW",
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0961,
-          "min_ms": 0.092,
-          "max_ms": 0.1278
+          "median_ms": 0.1144,
+          "min_ms": 0.0964,
+          "max_ms": 0.1596
         }
       }
     },
@@ -1485,11 +1615,12 @@
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": null,
         "automation_time_ms": {
           "iterations": 30,
           "median_ms": 0.0004,
           "min_ms": 0.0004,
-          "max_ms": 0.0076
+          "max_ms": 0.0598
         }
       },
       "mvp": {
@@ -1525,18 +1656,22 @@
             "misunderstanding": false
           }
         ],
-        "steps": 5,
+        "steps": 6,
         "step_list": [
           {
             "action": "Generate an AnomaPay Pay Address (fresh keyring)",
             "channel": "private"
           },
           {
-            "action": "Send the payout request message",
+            "action": "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+            "channel": "private"
+          },
+          {
+            "action": "Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)",
             "channel": "platform"
           },
           {
-            "action": "Platform pays into the shielded pool (internal transfer)",
+            "action": "Simulated: platform pays into the shielded pool (internal transfer — simulation only)",
             "channel": "chain"
           },
           {
@@ -1550,11 +1685,12 @@
         ],
         "address_checks": [],
         "validation_control": null,
+        "guard_status": "PREVIEW",
         "automation_time_ms": {
           "iterations": 30,
-          "median_ms": 0.0063,
-          "min_ms": 0.0055,
-          "max_ms": 0.0363
+          "median_ms": 0.0069,
+          "min_ms": 0.006,
+          "max_ms": 0.0403
         }
       }
     }

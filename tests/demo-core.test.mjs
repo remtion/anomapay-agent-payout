@@ -5,6 +5,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ANOMAPAY,
+  VIRTUAL_PREVIEW_PAYER,
   classifyPlatform,
   buildPayoutRequest,
   buildPayoutProfile,
@@ -29,11 +30,14 @@ const mk = (over = {}) => ({
   ...over,
 });
 
-test("classifyPlatform: USDC on BNB Smart Chain is a direct fit", () => {
+test("classifyPlatform: USDC on BNB Smart Chain is a route match — NOT a confirmed direct fit", () => {
   const f = classifyPlatform(mk({ payout: { rail: "USDC on BNB Smart Chain", chain: "bsc", status: "pending_payout" } }));
-  assert.equal(f.fit, "direct");
+  assert.equal(f.fit, "route-match");
+  assert.equal(f.routeSupported, true);
   assert.equal(f.network.id, "bsc");
   assert.equal(f.token, "USDC");
+  assert.match(f.note, /UNCONFIRMED/);
+  assert.ok(!/direct fit/i.test(f.note));
 });
 
 test("classifyPlatform: USDT0 is not misread as USDT", () => {
@@ -42,22 +46,40 @@ test("classifyPlatform: USDT0 is not misread as USDT", () => {
   assert.equal(f.network.id, "arbitrum");
 });
 
-test("classifyPlatform: supported network without a token is network-only", () => {
+test("classifyPlatform: supported network without a token is network-only (route not supported)", () => {
   const f = classifyPlatform(mk({ payout: { rail: "rewards", chain: "ethereum" } }));
   assert.equal(f.fit, "network-only");
+  assert.equal(f.routeSupported, false);
   assert.equal(f.network.id, "ethereum");
 });
 
-test("classifyPlatform: USDC on Base is not a direct fit (Base is not in the V1 list)", () => {
+test("classifyPlatform: USDC on Base is token-only and not a supported route (Taskmarket case)", () => {
   const f = classifyPlatform(mk({ payout: { rail: "USDC on Base", chain: "base" } }));
   assert.equal(f.fit, "token-only");
+  assert.equal(f.routeSupported, false);
   assert.equal(f.network, null);
   assert.equal(f.token, "USDC");
+  assert.match(f.note, /BLOCKED/);
+  assert.match(f.note, /not an AnomaPay receipt/);
 });
 
-test("classifyPlatform: Solana SOL is none, no record is unknown", () => {
-  assert.equal(classifyPlatform(mk({ payout: { rail: "SOL", chain: "solana" } })).fit, "none");
-  assert.equal(classifyPlatform(mk({ payout: {} })).fit, "unknown");
+test("classifyPlatform: Solana SOL is none, no record is unknown — neither is a supported route", () => {
+  const sol = classifyPlatform(mk({ payout: { rail: "SOL", chain: "solana" } }));
+  const unk = classifyPlatform(mk({ payout: {} }));
+  assert.equal(sol.fit, "none");
+  assert.equal(sol.routeSupported, false);
+  assert.equal(unk.fit, "unknown");
+  assert.equal(unk.routeSupported, false);
+});
+
+test("classifyPlatform: the virtual preview payer is the only entry marked virtual (route match)", () => {
+  const f = classifyPlatform(VIRTUAL_PREVIEW_PAYER);
+  assert.equal(f.fit, "route-match");
+  assert.equal(f.routeSupported, true);
+  assert.equal(f.virtual, true);
+  assert.match(f.note, /PREVIEW/);
+  assert.equal(VIRTUAL_PREVIEW_PAYER.virtual, true);
+  assert.equal(VIRTUAL_PREVIEW_PAYER.payerSupportsPayAddress, true);
 });
 
 test("buildPayoutRequest carries the Pay Address, network and token", () => {
@@ -89,6 +111,13 @@ test("simulateShieldedPayout: public view hides amount and parties in the transf
   const party = JSON.stringify(t.partyView);
   assert.ok(party.includes("25.00"));
   assert.ok(party.includes(PAY.slice(-6)));
+  // sender and receiver are shown as two different shortened addresses
+  const from = t.partyView.find((f) => f.label === "From").value;
+  const to = t.partyView.find((f) => f.label === "To").value;
+  assert.notEqual(from, to);
+  assert.ok(!from.includes(PAY.slice(-6)), "the payer row must not show the agent's Pay Address tail");
+  assert.ok(to.includes(PAY.slice(-6)));
+  assert.ok(from.includes("deposit wallet"));
   // deposit and withdrawal are shown as visible
   assert.equal(d.steps[0].publicView.find((f) => f.label === "Amount").sees, "visible");
   assert.equal(d.steps[2].publicView.find((f) => f.label === "Amount").sees, "visible");

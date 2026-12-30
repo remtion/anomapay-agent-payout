@@ -47,7 +47,7 @@ addr = "4G8YcBanQxvqBz5eZsUi5JgnqWBb39Pkk2NGaJSuRvgYmDAVZB9gt8FjhYh3Zq7CoRhWZtpB
 d.rounded_rectangle([80, 512, 1200, 566], radius=10, fill=(22, 32, 48), outline=(44, 60, 84), width=1)
 d.text((100, 526), addr[:72] + "…", font=f_mono, fill=(190, 210, 235))
 
-d.text((80, 610), "Real Anoma App SDK 2.0.1 in the browser (WASM)  ·  24 checks · 23 tests · no funds, no wallet connection", font=f_small, fill=DIM)
+d.text((80, 610), "Real Anoma App SDK 2.0.1 in the browser (WASM)  ·  37 checks · 40 tests · payout guard  ·  no funds", font=f_small, fill=DIM)
 d.text((80, 650), "github.com/remtion/anomapay-agent-payout", font=f_mono, fill=ACCENT)
 
 out = os.path.join(OUT, "cover-1280x720.png")

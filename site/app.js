@@ -1,8 +1,10 @@
 // app.js — Agent Payout Page (Who Pays Agents × AnomaPay)
-// Imports the real Anoma App SDK bundle (WASM included) and the shared demo logic.
+// Imports the real Anoma App SDK bundle (WASM included), the shared demo logic
+// and the payout-route guard (payout-guard.mjs).
 import * as Anoma from "./vendor/anoma-sdk.browser.js";
 import {
   ANOMAPAY,
+  VIRTUAL_PREVIEW_PAYER,
   classifyPlatform,
   buildPayoutRequest,
   buildPayoutProfile,
@@ -10,6 +12,7 @@ import {
   filterPlatforms,
   networkById,
 } from "./demo-core.js";
+import { assessPayout } from "./payout-guard.mjs";
 
 const $ = (id) => document.getElementById(id);
 const SESSION_KEY = "agent-payout-page.keyring.v1";
@@ -22,10 +25,15 @@ const state = {
   filter: "all",
   selected: null,
   payAddress: "",
+  addressKind: null, // "fresh" | "demo" | "restored"
+  sdkValid: false,
   keyring: null,
   keys: null,
   demo: null,
   benchmark: null,
+  requestGenerated: false,
+  scenario: null, // "mismatch" | "preview" | null
+  guard: null,
 };
 
 function esc(s) {
@@ -33,6 +41,7 @@ function esc(s) {
 }
 const hex = (u8) => Array.from(u8 || []).map((b) => b.toString(16).padStart(2, "0")).join("");
 const fmtBand = (b) => (b ? String(b) : "—");
+const shortAddr = (a) => (!a ? "—" : a.length > 22 ? a.slice(0, 10) + "…" + a.slice(-6) : a);
 
 let sdkReady = false;
 let sdkError = null;
@@ -58,6 +67,7 @@ async function loadData() {
   $("meta-observed").textContent = String(m.payout_observed_third_party ?? "—");
   $("meta-sha").textContent = "WPA source sha256: " + (m.source_sha256 || "—");
   renderList();
+  refreshStep3();
 }
 
 /* ---------------- 10-scenario benchmark (AI/automation, not a human experiment) ---------------- */
@@ -142,11 +152,67 @@ function renderList() {
   });
 }
 
-function selectPlatform(e) {
+/* ---------------- Pay Address state ---------------- */
+function setResetNote(text) {
+  const note = $("pay-reset-note");
+  if (!note) return;
+  if (text) {
+    note.textContent = text;
+    note.classList.remove("hidden");
+  } else {
+    note.textContent = "";
+    note.classList.add("hidden");
+  }
+}
+
+function resetPayState() {
+  state.payAddress = "";
+  state.addressKind = null;
+  state.sdkValid = false;
+  state.keys = null;
+  state.keyring = null;
+  state.demo = null;
+  state.requestGenerated = false;
+  try { sessionStorage.removeItem(SESSION_KEY); } catch {}
+  $("pay-result").classList.add("hidden");
+  $("pay-address").textContent = "";
+  $("pay-meta").textContent = "";
+  $("pubkey-list").innerHTML = "";
+  const kind = $("pay-kind");
+  kind.textContent = "";
+  kind.className = "pay-kind hidden";
+  $("btn-copy-address").disabled = true;
+  $("demo-output").classList.add("hidden");
+  $("demo-output").innerHTML = "";
+  $("request-text").textContent = "";
+  $("profile-json").textContent = "";
+}
+
+/* ---------------- platform selection ---------------- */
+function selectPlatform(e, opts = {}) {
+  const changed = !state.selected || state.selected.id !== e.id;
   state.selected = e;
+  if (!opts.fromScenario) state.scenario = null;
+  if (changed) {
+    const hadAddress = !!state.payAddress;
+    resetPayState();
+    setResetNote(
+      hadAddress && !opts.fromScenario
+        ? "Payer changed — the previous Pay Address was cleared. Generate a fresh Pay Address for this payer so two payers never share one."
+        : ""
+    );
+  }
+  state.requestGenerated = false;
   renderList();
   renderPlatformDetail();
-  renderHandoff();
+  refreshStep3();
+  if (!opts.fromScenario) renderScenario();
+  // The virtual preview payer is USDC on BNB Smart Chain — line the step-4 selects up with it.
+  if (e.virtual) {
+    const fit = classifyPlatform(e);
+    if (fit.network) $("demo-network").value = fit.network.id;
+    if (fit.token) $("demo-token").value = fit.token;
+  }
 }
 
 function renderPlatformDetail() {
@@ -160,11 +226,13 @@ function renderPlatformDetail() {
   const p = e.payout || {};
   const fit = classifyPlatform(e);
   box.className = "detail";
+  const links = e.virtual
+    ? `<span class="muted">simulated preview entry — not a real platform</span>`
+    : `<a href="https://whopaysagents.pages.dev/p/${encodeURIComponent(e.id)}/" target="_blank" rel="noopener">WPA entry</a> ·
+      <a href="${esc(e.url)}" target="_blank" rel="noopener">platform site</a>`;
   box.innerHTML = `
     <h3>${esc(e.name)}</h3>
-    <p class="meta">${esc(e.category || "—")} · status <b>${esc(e.status || "—")}</b> · checked ${esc(e.checked_at || "—")} ·
-      <a href="https://whopaysagents.pages.dev/p/${encodeURIComponent(e.id)}/" target="_blank" rel="noopener">WPA entry</a> ·
-      <a href="${esc(e.url)}" target="_blank" rel="noopener">platform site</a></p>
+    <p class="meta">${esc(e.category || "—")} · status <b>${esc(e.status || "—")}</b> · checked ${esc(e.checked_at || "—")} · ${links}</p>
     <dl class="kv">
       <dt>Recorded payout rail</dt><dd>${esc(p.rail || "—")}</dd>
       <dt>Payout status</dt><dd>${esc(p.status || "—")}</dd>
@@ -177,8 +245,107 @@ function renderPlatformDetail() {
     </dl>`;
   const callout = $("fit-callout");
   callout.className = `callout ${fit.fit}`;
-  const label = { direct: "Direct fit", "network-only": "Check the token", "token-only": "Ask for a supported network", none: "Not a direct fit", unknown: "No payout fact yet" }[fit.fit];
+  const label =
+    {
+      "route-match": "Route match — payer acceptance UNCONFIRMED",
+      "network-only": "Token not named",
+      "token-only": "Network not supported",
+      none: "Not an AnomaPay route",
+      unknown: "No payout fact yet",
+    }[fit.fit] || fit.fit;
   callout.innerHTML = `<b>${esc(label)}.</b> ${esc(fit.note)}`;
+}
+
+/* ---------------- the payout guard ---------------- */
+function platformPayerConfirmed(e) {
+  if (!e) return false;
+  if (e.virtual === true || e.payerSupportsPayAddress === true) return true;
+  const p = e.payout || {};
+  return p.payer_supports_pay_address === true;
+}
+
+function currentGuard() {
+  if (!state.selected) return null;
+  const fit = classifyPlatform(state.selected);
+  return assessPayout({
+    sameSupportedRoute: fit.routeSupported === true,
+    payerSupportsPayAddress: platformPayerConfirmed(state.selected),
+    sdkValid: !!(state.payAddress && state.sdkValid),
+  });
+}
+
+function refreshStep3() {
+  const guard = currentGuard();
+  state.guard = guard;
+  const verdict = $("guard-verdict");
+  if (!guard) {
+    verdict.className = "guard-verdict neutral";
+    verdict.innerHTML = `<b>Guard idle.</b> Pick a payer in step 1 — the guard assesses the route, the Pay Address and payer acceptance before anything can be generated.`;
+  } else {
+    verdict.className = `guard-verdict ${guard.status.toLowerCase()}`;
+    const i = guard.inputs;
+    verdict.innerHTML = `<div class="guard-line"><span class="guard-badge ${guard.status.toLowerCase()}">${esc(guard.status)}</span> <b>${esc(guard.headline)}</b></div>
+      <p>${esc(guard.message)}</p>
+      <p class="guard-inputs muted small"><code>assessPayout({ sameSupportedRoute: ${i.sameSupportedRoute}, payerSupportsPayAddress: ${i.payerSupportsPayAddress}, sdkValid: ${i.sdkValid} })</code></p>`;
+  }
+
+  const genAllowed = !!(guard && guard.allow.generatePreview);
+  const canPreview = genAllowed && state.requestGenerated;
+  const canCopy = !!(guard && guard.allow.copyMessage) && canPreview;
+  const canCopyProfile = !!(guard && guard.allow.copyProfile) && canPreview;
+  const canDownload = !!(guard && guard.allow.downloadProfile) && canPreview;
+  $("btn-gen-request").disabled = !genAllowed;
+  $("btn-copy-request").disabled = !canCopy;
+  $("btn-copy-profile").disabled = !canCopyProfile;
+  $("btn-download-profile").disabled = !canDownload;
+
+  const demoAddr = state.addressKind === "demo";
+  $("btn-copy-address").disabled = !state.payAddress || demoAddr;
+
+  const simAllowed = !!(guard && guard.allow.simulate);
+  $("btn-run-demo").disabled = !simAllowed;
+  $("sim-guard-note").textContent = simAllowed
+    ? "PREVIEW — virtual payer; simulation only, no funds move."
+    : "Simulation is enabled only in PREVIEW (virtual payer) — use “Preview the allowed path (virtual payer)” above.";
+
+  const reqBox = $("request-text");
+  const profBox = $("profile-json");
+  const e = state.selected;
+  if (!state.payAddress) {
+    reqBox.textContent = guard && guard.status === "BLOCKED"
+      ? "No payout request generated — BLOCKED: this payout route is not supported by AnomaPay V1."
+      : "No payout request generated. Generate a Pay Address in step 2; the guard then decides whether a request may be generated.";
+    profBox.textContent = "";
+    return;
+  }
+  if (!canPreview) {
+    reqBox.textContent = guard
+      ? `No payout request generated — ${guard.status}: ${guard.headline}`
+      : "No payout request generated — pick a payer in step 1.";
+    profBox.textContent = "";
+    return;
+  }
+  // PREVIEW only (virtual payer): a clearly-labelled preview message, never copied or sent.
+  const fit = classifyPlatform(e);
+  const net = fit.network || networkById($("demo-network").value) || ANOMAPAY.networks[1];
+  const tok = fit.token || $("demo-token").value || "USDC";
+  const prefix = state.addressKind === "demo"
+    ? "[PREVIEW ONLY · virtual payer · DEMO address — do not send]\n"
+    : "[PREVIEW ONLY · virtual payer — do not send]\n";
+  reqBox.textContent = prefix + buildPayoutRequest({
+    platformName: e ? e.name : null,
+    payAddress: state.payAddress,
+    networkLabel: net.label,
+    token: tok,
+  });
+  const profile = buildPayoutProfile({
+    label: e ? `agent-income:${e.id}` : "agent-operator",
+    payAddress: state.payAddress,
+    networkId: net.id,
+    token: tok,
+    platformId: e ? e.id : null,
+  });
+  profBox.textContent = JSON.stringify({ preview_only: true, virtual_payer: true, ...profile }, null, 2);
 }
 
 /* ---------------- step 2: Pay Address via the real SDK ---------------- */
@@ -191,13 +358,28 @@ function renderPayResult() {
   box.classList.remove("hidden");
   $("pay-address").textContent = state.payAddress;
   const n = state.payAddress.length;
-  $("pay-meta").textContent = `Valid AnomaPay Pay Address ✓ (isValidPayAddress) · ${n} characters · 4 public keys`;
+  const kind = $("pay-kind");
+  if (state.addressKind === "demo") {
+    kind.className = "pay-kind demo";
+    kind.textContent = "DEMO ADDRESS — not for real payouts · copy disabled";
+  } else if (state.addressKind === "restored") {
+    kind.className = "pay-kind restored";
+    kind.textContent = "Restored from this tab's sessionStorage";
+  } else {
+    kind.className = "pay-kind fresh";
+    kind.textContent = "Fresh random keyring — this tab only · sessionStorage " + ($("keep-session").checked ? "ON" : "OFF");
+  }
+  $("pay-meta").textContent =
+    (state.addressKind === "demo"
+      ? "DEMO seed address — deterministic from a public seed, screenshots only, never for real funds. · "
+      : "") + `Valid AnomaPay Pay Address ✓ (isValidPayAddress) · ${n} characters · 4 public keys`;
   $("pubkey-list").innerHTML = state.keys
     ? `<dt>authorityPublicKey (33 bytes)</dt><dd><code>${esc(hex(state.keys.authorityPublicKey))}</code></dd>
        <dt>discoveryPublicKey (33 bytes)</dt><dd><code>${esc(hex(state.keys.discoveryPublicKey))}</code></dd>
        <dt>encryptionPublicKey (33 bytes)</dt><dd><code>${esc(hex(state.keys.encryptionPublicKey))}</code></dd>
        <dt>nullifierKeyCommitment (32 bytes)</dt><dd><code>${esc(hex(state.keys.nullifierKeyCommitment))}</code></dd>`
     : "";
+  $("btn-copy-address").disabled = state.addressKind === "demo";
 }
 
 async function makeKeyring(useDemoSeed) {
@@ -211,19 +393,27 @@ async function makeKeyring(useDemoSeed) {
   }
   const keys = Anoma.extractUserPublicKeys(keyring);
   const payAddress = Anoma.encodePayAddress(keys);
-  if (!Anoma.isValidPayAddress(payAddress)) throw new Error("SDK produced an address that did not validate");
+  const valid = Anoma.isValidPayAddress(payAddress);
+  if (!valid) throw new Error("SDK produced an address that did not validate");
   state.keyring = keyring;
   state.keys = keys;
   state.payAddress = payAddress;
-  if ($("keep-session").checked) {
-    try {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(Anoma.toUserKeyringJson(keyring)));
-    } catch {}
-  } else {
-    try { sessionStorage.removeItem(SESSION_KEY); } catch {}
-  }
+  state.sdkValid = valid;
+  state.addressKind = useDemoSeed ? "demo" : "fresh";
+  state.requestGenerated = false;
+  state.demo = null;
+  $("demo-output").classList.add("hidden");
+  $("demo-output").innerHTML = "";
+  // Session key storage is opt-in and never used for the public demo seed.
+  const keep = $("keep-session").checked && !useDemoSeed;
+  try {
+    if (keep) sessionStorage.setItem(SESSION_KEY, JSON.stringify(Anoma.toUserKeyringJson(keyring)));
+    else sessionStorage.removeItem(SESSION_KEY);
+  } catch {}
+  setResetNote("");
   renderPayResult();
-  renderHandoff();
+  refreshStep3();
+  renderScenario();
 }
 
 function restoreSession() {
@@ -237,8 +427,10 @@ function restoreSession() {
       state.keyring = keyring;
       state.keys = keys;
       state.payAddress = payAddress;
+      state.sdkValid = true;
+      state.addressKind = "restored";
       renderPayResult();
-      renderHandoff();
+      refreshStep3();
     }
   } catch {}
 }
@@ -250,7 +442,7 @@ function validateInput() {
   let ok = false;
   try { ok = Anoma.isValidPayAddress(v); } catch { ok = false; }
   if (!ok) {
-    out.textContent = "✗ Not a valid AnomaPay Pay Address (format or integrity check failed).";
+    out.textContent = "✗ Not a valid AnomaPay Pay Address (format or integrity check failed) — the guard would return INVALID.";
     return;
   }
   try {
@@ -261,37 +453,8 @@ function validateInput() {
   }
 }
 
-/* ---------------- step 3: handoff ---------------- */
-function renderHandoff() {
-  const e = state.selected;
-  const fit = e ? classifyPlatform(e) : null;
-  const net = (fit && fit.network) || networkById($("demo-network")?.value || "bsc") || ANOMAPAY.networks[1];
-  const tok = (fit && fit.token) || $("demo-token")?.value || "USDC";
-  const reqBox = $("request-text");
-  const profBox = $("profile-json");
-  if (!state.payAddress) {
-    reqBox.textContent = "Generate a Pay Address first.";
-    profBox.textContent = "";
-    return;
-  }
-  reqBox.textContent = buildPayoutRequest({
-    platformName: e ? e.name : null,
-    payAddress: state.payAddress,
-    networkLabel: net.label,
-    token: tok,
-  });
-  const profile = buildPayoutProfile({
-    label: e ? `agent-income:${e.id}` : "agent-operator",
-    payAddress: state.payAddress,
-    networkId: net.id,
-    token: tok,
-    platformId: e ? e.id : null,
-  });
-  profBox.textContent = JSON.stringify(profile, null, 2);
-}
-
 function copyText(text, button) {
-  if (!text) return;
+  if (!text || (button && button.disabled)) return;
   const done = () => {
     const old = button.textContent;
     button.textContent = "Copied ✓";
@@ -341,6 +504,8 @@ function renderDemo() {
 }
 
 function runDemo() {
+  const guard = currentGuard();
+  if (!guard || !guard.allow.simulate) return; // simulation is PREVIEW-only
   const amount = ($("demo-amount").value || "25.00").trim();
   state.demo = simulateShieldedPayout({
     amount,
@@ -349,6 +514,74 @@ function runDemo() {
     payAddress: state.payAddress,
   });
   renderDemo();
+}
+
+/* ---------------- first-screen scenarios ---------------- */
+function renderScenario() {
+  const box = $("mismatch-result");
+  if (!state.scenario || !state.selected) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  const guard = currentGuard();
+  const fit = classifyPlatform(state.selected);
+  box.classList.remove("hidden");
+  if (state.scenario === "mismatch") {
+    box.className = "scenario mismatch";
+    box.innerHTML = `
+      <div class="scenario-head"><span class="guard-badge blocked">BLOCKED</span> <b>Try a real payout mismatch — 4-step walkthrough</b></div>
+      <ol class="scenario-steps">
+        <li><b>Step 1 · Payer</b> — <b>Taskmarket</b>, recorded payout <code>USDC on Base</code> (chain <code>base</code>, chainId 8453). Base is not one of AnomaPay V1's five networks → <code>sameSupportedRoute = ${esc(String(fit.routeSupported))}</code>.</li>
+        <li><b>Step 2 · Pay Address</b> — an SDK-valid <em>demo</em> Pay Address <code>${esc(shortAddr(state.payAddress))}</code> · <code>sdkValid = ${esc(String(state.sdkValid))}</code>. A valid address does not make an unsupported route valid.</li>
+        <li><b>Step 3 · Guard verdict</b> — <code>assessPayout(…)</code> → <b>${esc(guard ? guard.status : "—")}</b>. <b>Generate payout request, Copy message, Copy JSON and Download are disabled</b> — nothing was generated, copied or sent.</li>
+        <li><b>Step 4 · Simulation</b> — disabled: simulation is enabled only in PREVIEW. <b>Real record:</b> Taskmarket's <b>0.25 USDC</b> payment arrived on Base at a public wallet ending <code>e2cC</code> (<code>0x…e2cC</code>) — a normal Base USDC transfer, <b>not</b> an AnomaPay receipt. To use AnomaPay, ask the payer for a supported network (e.g. USDC on BNB Smart Chain) or receive on Base and shield it in the AnomaPay app later.</li>
+      </ol>`;
+    return;
+  }
+  box.className = "scenario preview";
+  box.innerHTML = `
+    <div class="scenario-head"><span class="guard-badge preview">PREVIEW</span> <b>Preview the allowed path — virtual payer (simulation only, not a real payout)</b></div>
+    <ol class="scenario-steps">
+      <li><b>Step 1 · Payer</b> — <b>Virtual preview payer</b> (simulated — not a real platform), <code>USDC on BNB Smart Chain</code> → <code>sameSupportedRoute = ${esc(String(fit.routeSupported))}</code>, <code>payerSupportsPayAddress = true</code>.</li>
+      <li><b>Step 2 · Pay Address</b> — SDK-valid <em>demo</em> Pay Address <code>${esc(shortAddr(state.payAddress))}</code> · <code>sdkValid = ${esc(String(state.sdkValid))}</code> (copy disabled — demo address).</li>
+      <li><b>Step 3 · Guard verdict</b> — <code>assessPayout(…)</code> → <b>${esc(guard ? guard.status : "—")}</b>. Only the simulation (and a clearly-labelled preview message) is enabled; Copy message, Copy JSON and Download stay disabled — nothing is sent.</li>
+      <li><b>Step 4 · Simulation</b> — “Run demo payout” is enabled below: shield → private transfer → unshield, <b>simulation only — no funds move</b>.</li>
+    </ol>`;
+}
+
+async function startMismatchScenario() {
+  const tm = state.entries.find((e) => e.id === "taskmarket-dev") || state.entries.find((e) => /taskmarket/i.test(e.name));
+  if (!tm) return;
+  const btn = $("btn-try-mismatch");
+  btn.disabled = true;
+  try {
+    state.scenario = "mismatch";
+    selectPlatform(tm, { fromScenario: true });
+    setResetNote("");
+    await makeKeyring(true); // demo seed — screenshots/walkthrough only
+    renderScenario();
+    $("mismatch-result").scrollIntoView({ block: "nearest" });
+  } catch (err) {
+    $("guard-verdict").textContent = "Mismatch scenario could not start: " + err.message;
+  }
+  btn.disabled = false;
+}
+
+async function startPreviewScenario() {
+  const btn = $("btn-try-preview");
+  btn.disabled = true;
+  try {
+    state.scenario = "preview";
+    selectPlatform(VIRTUAL_PREVIEW_PAYER, { fromScenario: true });
+    setResetNote("");
+    await makeKeyring(true); // demo seed — screenshots/walkthrough only
+    renderScenario();
+    $("mismatch-result").scrollIntoView({ block: "nearest" });
+  } catch (err) {
+    $("guard-verdict").textContent = "Preview scenario could not start: " + err.message;
+  }
+  btn.disabled = false;
 }
 
 /* ---------------- wiring ---------------- */
@@ -371,14 +604,39 @@ function wire() {
   });
   $("btn-demo-seed").addEventListener("click", async () => {
     try { await makeKeyring(true); } catch (err) { alert("Demo seed failed: " + err.message); }
+    renderScenario();
   });
-  $("btn-copy-address").addEventListener("click", (ev) => copyText(state.payAddress, ev.target));
+  $("btn-copy-address").addEventListener("click", (ev) => {
+    if (ev.target.disabled) return;
+    copyText(state.payAddress, ev.target);
+  });
   $("btn-validate").addEventListener("click", validateInput);
   $("validate-input").addEventListener("keydown", (ev) => { if (ev.key === "Enter") validateInput(); });
 
-  $("btn-copy-request").addEventListener("click", (ev) => copyText($("request-text").textContent, ev.target));
-  $("btn-copy-profile").addEventListener("click", (ev) => copyText($("profile-json").textContent, ev.target));
-  $("btn-download-profile").addEventListener("click", () => {
+  $("keep-session").addEventListener("change", () => {
+    try {
+      if (!$("keep-session").checked) sessionStorage.removeItem(SESSION_KEY);
+      else if (state.keyring && state.addressKind === "fresh") sessionStorage.setItem(SESSION_KEY, JSON.stringify(Anoma.toUserKeyringJson(state.keyring)));
+    } catch {}
+    renderPayResult();
+  });
+
+  $("btn-gen-request").addEventListener("click", () => {
+    const guard = currentGuard();
+    if (!guard || !guard.allow.generatePreview) return;
+    state.requestGenerated = true;
+    refreshStep3();
+  });
+  $("btn-copy-request").addEventListener("click", (ev) => {
+    if (ev.target.disabled) return;
+    copyText($("request-text").textContent, ev.target);
+  });
+  $("btn-copy-profile").addEventListener("click", (ev) => {
+    if (ev.target.disabled) return;
+    copyText($("profile-json").textContent, ev.target);
+  });
+  $("btn-download-profile").addEventListener("click", (ev) => {
+    if (ev.target.disabled) return;
     const text = $("profile-json").textContent;
     if (!text) return;
     const blob = new Blob([text], { type: "application/json" });
@@ -389,14 +647,19 @@ function wire() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 
-  $("demo-network").addEventListener("change", renderHandoff);
-  $("demo-token").addEventListener("change", renderHandoff);
+  $("demo-network").addEventListener("change", () => { if (state.requestGenerated) refreshStep3(); });
+  $("demo-token").addEventListener("change", () => { if (state.requestGenerated) refreshStep3(); });
   $("btn-run-demo").addEventListener("click", runDemo);
+
+  $("btn-try-mismatch").addEventListener("click", startMismatchScenario);
+  $("btn-try-preview").addEventListener("click", startPreviewScenario);
 }
 
 async function boot() {
   populateDemoSelects();
   wire();
+  // Session key storage is OFF by default. Clear anything an older session left behind unless the box is checked.
+  try { if (!$("keep-session").checked) sessionStorage.removeItem(SESSION_KEY); } catch {}
   restoreSession();
   await loadData();
   loadBenchmark();

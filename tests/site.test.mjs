@@ -8,7 +8,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const site = (f) => resolve(ROOT, "site", f);
 
 test("built site files exist", () => {
-  for (const f of ["index.html", "app.js", "demo-core.js", "styles.css", "data/platforms.json", "data/meta.json", "vendor/anoma-sdk.browser.js", "vendor/assets/index_bg.wasm"]) {
+  for (const f of ["index.html", "app.js", "demo-core.js", "payout-guard.mjs", "styles.css", "data/platforms.json", "data/meta.json", "vendor/anoma-sdk.browser.js", "vendor/assets/index_bg.wasm"]) {
     assert.ok(existsSync(site(f)), `missing site/${f}`);
     assert.ok(statSync(site(f)).size > 0, `empty site/${f}`);
   }
@@ -36,4 +36,41 @@ test("the app never posts the keyring to a server", () => {
   const app = readFileSync(site("app.js"), "utf8");
   assert.ok(!/fetch\([^)]*keyring/i.test(app));
   assert.ok(!/XMLHttpRequest|WebSocket|sendBeacon/.test(app));
+});
+
+test("the payout guard is wired into the page and the first screen has the mismatch scenario", () => {
+  const html = readFileSync(site("index.html"), "utf8");
+  const app = readFileSync(site("app.js"), "utf8");
+  assert.ok(html.includes('id="btn-try-mismatch"'));
+  assert.ok(html.includes("Try a real payout mismatch"));
+  assert.ok(html.includes('id="mismatch-result"'));
+  assert.ok(app.includes('from "./payout-guard.mjs"'));
+  assert.ok(app.includes("assessPayout("));
+  assert.ok(app.includes("guard.status"));
+  assert.ok(app.includes("btn-try-mismatch"));
+});
+
+test("session key storage is OFF by default and demo addresses disable copy", () => {
+  const html = readFileSync(site("index.html"), "utf8");
+  const app = readFileSync(site("app.js"), "utf8");
+  const m = html.match(/<input[^>]*id="keep-session"[^>]*>/);
+  assert.ok(m, "keep-session checkbox present");
+  assert.ok(!/\schecked(\s|>|=)/.test(m[0]), "keep-session must not be checked by default");
+  assert.ok(/state\.addressKind === "demo"/.test(app));
+  assert.ok(/btn-copy-address[^\n]*disabled = state\.addressKind === "demo"/.test(app) || /disabled = state\.addressKind === "demo"/.test(app));
+});
+
+test("step-3 request buttons start disabled and the page never claims a 'direct fit'", () => {
+  const html = readFileSync(site("index.html"), "utf8");
+  const demo = readFileSync(site("demo-core.js"), "utf8");
+  const app = readFileSync(site("app.js"), "utf8");
+  for (const id of ["btn-gen-request", "btn-copy-request", "btn-copy-profile", "btn-download-profile", "btn-run-demo"]) {
+    const m = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`));
+    assert.ok(m, `${id} present`);
+    assert.ok(/\sdisabled(\s|>)/.test(m[0]), `${id} should start disabled`);
+  }
+  assert.ok(html.includes('id="guard-verdict"'));
+  assert.ok(!/Direct fit/i.test(html));
+  assert.ok(!/Direct fit/i.test(app));
+  assert.ok(!/fit: "direct"/.test(demo));
 });

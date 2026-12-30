@@ -25,6 +25,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Anoma from "@anomaorg/anoma-app-sdk";
 import { ANOMAPAY, buildPayoutRequest, buildPayoutProfile, simulateShieldedPayout, shorten } from "../site/demo-core.js";
+import { assessPayout } from "../site/payout-guard.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ITERATIONS = 30;
@@ -74,6 +75,28 @@ const mvpValidate = (s) => {
     return false;
   }
 };
+
+/* ------------------------------------------------------------------ */
+/* Payout guard (site/payout-guard.mjs) — re-measured with the patch.   */
+/* The benchmark's three fictional payers are virtual preview payers:   */
+/* supported route (USDC on BNB Smart Chain) + payer that "accepts" a   */
+/* Pay Address, so a valid Pay Address reaches PREVIEW (simulation only) */
+/* and a mutated one reaches INVALID (generation/copy disabled).         */
+/* ------------------------------------------------------------------ */
+const previewGuard = () => assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true });
+const invalidGuard = () => assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: false });
+const guardPreviewStep = () =>
+  step(
+    "Run the payout guard: assessPayout({ sameSupportedRoute: true, payerSupportsPayAddress: true, sdkValid: true }) → PREVIEW (virtual payer, simulation only)",
+    "private",
+    "PREVIEW — virtual payer, simulation only — not a real payout · copy/download disabled"
+  );
+const guardInvalidStep = () =>
+  step(
+    "Run the payout guard on the mutated address: assessPayout({ …, sdkValid: false }) → INVALID",
+    "private",
+    "INVALID — the Pay Address failed isValidPayAddress() · generation/copy disabled"
+  );
 
 /* ------------------------------------------------------------------ */
 /* Address error injection (deterministic mutations)                   */
@@ -147,6 +170,7 @@ function mvpGuidance(model) {
   const pub = transfer.publicView.map((f) => `${f.label}: ${f.sees}`).join("; ");
   return [
     "Agent Payout Page: the Pay Address is a shielded payout identity (four public keys). Share it instead of your EVM wallet — no public wallet, no link to your other income. Use a fresh Pay Address for each platform or agent so cross-platform linking is not possible.",
+    "Payout guard (assessPayout): this benchmark payer is a virtual preview payer → PREVIEW (simulation only; copy/download disabled; not a real payout). A real WPA platform is UNCONFIRMED until the payer confirms it accepts an AnomaPay Pay Address; an unsupported route such as USDC on Base is BLOCKED.",
     `Step 4 public observer view — ${pub}. ${transfer.leaks}`,
     ...ANOMAPAY.caveats,
     model.disclosure,
@@ -279,14 +303,16 @@ const scenarios = [
         const model = simulateShieldedPayout({ amount: P1.amount, token: P1.token, network: P1.networkId, payAddress: c.pay.main });
         return {
           steps: [
-            step("Pick who owes the agent in the Who Pays Agents list (fit check)", "private", `${P1.name} — direct fit: ${P1.token} on ${P1.network}`),
+            step("Pick who owes the agent in the Who Pays Agents list — route-match only (payer acceptance UNCONFIRMED for a real platform; this benchmark payer is a virtual preview payer)", "private", `${P1.name} — route-match: ${P1.token} on ${P1.network} (virtual preview payer)`),
             step("Generate an AnomaPay Pay Address with the Anoma App SDK (fresh four-key keyring)", "private", `${c.pay.main} · isValidPayAddress=true · 184 chars`),
-            step("Send the payout request message (Pay Address + network + token)", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
-            step("Platform pays into the shielded pool (internal transfer)", "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`),
+            guardPreviewStep(),
+            step("Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
+            step("Simulated: platform pays into the shielded pool (internal transfer — simulation only)", "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`),
           ],
           guidance: mvpGuidance(model),
           flags: { crossPlatformLinked: false },
           model,
+          guard: previewGuard(),
           addressChecks: [{ kind: "valid_control", ...runCheck(mvpValidate, payAddressTests(c.pay.main).valid_control) }],
         };
       },
@@ -321,10 +347,14 @@ const scenarios = [
         const t = payAddressTests(c.pay.main);
         const checks = ["single_char_mid", "single_char_last"].map((k) => ({ kind: k, ...runCheck(mvpValidate, t[k]) }));
         return {
-          steps: [step("Validate the pasted Pay Address with isValidPayAddress (SDK, WASM)", "private", "✗ Not a valid AnomaPay Pay Address (format or integrity check failed) — stop, re-copy from the keyring")],
+          steps: [
+            step("Validate the pasted Pay Address with isValidPayAddress (SDK, WASM)", "private", "✗ Not a valid AnomaPay Pay Address (format or integrity check failed) — stop, re-copy from the keyring"),
+            guardInvalidStep(),
+          ],
           guidance: mvpGuidance(simulateShieldedPayout({ amount: P1.amount, token: P1.token, network: P1.networkId, payAddress: c.pay.main })),
           flags: { crossPlatformLinked: false },
           model: simulateShieldedPayout({ amount: P1.amount, token: P1.token, network: P1.networkId, payAddress: c.pay.main }),
+          guard: invalidGuard(),
           addressChecks: checks,
           validControl: { kind: "valid_control", ...runCheck(mvpValidate, t.valid_control) },
         };
@@ -361,12 +391,14 @@ const scenarios = [
         return {
           steps: [
             step("Validate 4 malformed inputs with isValidPayAddress (SDK, WASM)", "private", "✗ rejected 4/4 → re-enter the Pay Address from step 2"),
-            step("Send the payout request message (Pay Address + network + token)", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
-            step("Platform pays into the shielded pool (internal transfer)", "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`),
+            guardPreviewStep(),
+            step("Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
+            step("Simulated: platform pays into the shielded pool (internal transfer — simulation only)", "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`),
           ],
           guidance: mvpGuidance(model),
           flags: { crossPlatformLinked: false },
           model,
+          guard: previewGuard(),
           addressChecks: checks,
           validControl: { kind: "valid_control", ...runCheck(mvpValidate, t.valid_control) },
         };
@@ -396,13 +428,15 @@ const scenarios = [
         return {
           steps: [
             step("Generate an AnomaPay Pay Address (fresh keyring)", "private", `${c.pay.main} · isValidPayAddress=true · 184 chars`),
-            step("Send the payout request message", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
-            step("Platform pays into the shielded pool (internal transfer)", "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`),
+            guardPreviewStep(),
+            step("Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
+            step("Simulated: platform pays into the shielded pool (internal transfer — simulation only)", "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`),
             step("Post a payment note in the public thread (no address, no amount, no tx link)", "public", "Paid via AnomaPay — shielded transfer proof submitted; no public receipt link to share."),
           ],
           guidance: mvpGuidance(model),
           flags: { crossPlatformLinked: false },
           model,
+          guard: previewGuard(),
           addressChecks: [],
         };
       },
@@ -430,11 +464,12 @@ const scenarios = [
           const p = PLATFORMS[i];
           const model = simulateShieldedPayout({ amount: p.amount, token: p.token, network: p.networkId, payAddress: addr });
           steps.push(step(`Generate a fresh Pay Address for ${p.name}`, "private", `${addr} · isValidPayAddress=true`));
-          steps.push(step(`Send the payout request message to ${p.name}`, "platform", buildPayoutRequest({ platformName: p.name, payAddress: addr, networkLabel: p.network, token: p.token })));
-          steps.push(step(`${p.name} pays into the shielded pool (internal transfer)`, "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`));
+          steps.push(guardPreviewStep());
+          steps.push(step(`Preview the payout request message to ${p.name} (PREVIEW only — virtual payer; not copied or sent)`, "platform", buildPayoutRequest({ platformName: p.name, payAddress: addr, networkLabel: p.network, token: p.token })));
+          steps.push(step(`Simulated: ${p.name} pays into the shielded pool (internal transfer — simulation only)`, "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`));
         });
         const model = simulateShieldedPayout({ amount: P1.amount, token: P1.token, network: P1.networkId, payAddress: c.pay.main });
-        return { steps, guidance: mvpGuidance(model), flags: { crossPlatformLinked: false }, model, addressChecks: [] };
+        return { steps, guidance: mvpGuidance(model), flags: { crossPlatformLinked: false }, model, guard: previewGuard(), addressChecks: [] };
       },
     },
     visibility: ["payout_amount_public", "income_history_visible", "cross_platform_linkable"],
@@ -462,12 +497,14 @@ const scenarios = [
         return {
           steps: [
             step("Generate an AnomaPay Pay Address (fresh keyring)", "private", `${c.pay.main} · isValidPayAddress=true · 184 chars`),
-            step("Send the payout request message", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
-            step("Reply to support with the Pay Address and the anoma-payout-profile/1 JSON", "platform", JSON.stringify(profile)),
+            guardPreviewStep(),
+            step("Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
+            step("Reply to support with the Pay Address and the anoma-payout-profile/1 JSON (PREVIEW only — not copied or sent)", "platform", JSON.stringify(profile)),
           ],
           guidance: mvpGuidance(model),
           flags: { crossPlatformLinked: false },
           model,
+          guard: previewGuard(),
           addressChecks: [],
         };
       },
@@ -495,14 +532,16 @@ const scenarios = [
         const model = simulateShieldedPayout({ amount: P1.amount, token: P1.token, network: P1.networkId, payAddress: c.pay.main });
         return {
           steps: [
-            step("Pick who owes the agent in the Who Pays Agents list (fit check)", "private", `${P1.name} — direct fit: ${P1.token} on ${P1.network}`),
+            step("Pick who owes the agent in the Who Pays Agents list — route-match only (payer acceptance UNCONFIRMED for a real platform; this benchmark payer is a virtual preview payer)", "private", `${P1.name} — route-match: ${P1.token} on ${P1.network} (virtual preview payer)`),
             step("Generate an AnomaPay Pay Address with the Anoma App SDK", "private", `${c.pay.main} · isValidPayAddress=true · 184 chars`),
-            step("Send the payout request message", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
+            guardPreviewStep(),
+            step("Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
             step("Read the step-4 public observer / parties view for shield → transfer → unshield", "private", model.steps.map((s) => `${s.kind}: ${s.publicView.map((f) => `${f.label}=${f.sees}`).join(", ")}`).join(" | ")),
           ],
           guidance: mvpGuidance(model),
           flags: { crossPlatformLinked: false },
           model,
+          guard: previewGuard(),
           addressChecks: [],
         };
       },
@@ -541,11 +580,12 @@ const scenarios = [
           const p = PLATFORMS[i];
           const model = simulateShieldedPayout({ amount: p.amount, token: p.token, network: p.networkId, payAddress: addr });
           steps.push(step(`Generate a fresh Pay Address for agent ${"ABC"[i]} (${p.name})`, "private", `${addr} · isValidPayAddress=true`));
-          steps.push(step(`Send the payout request message for agent ${"ABC"[i]}`, "platform", buildPayoutRequest({ platformName: p.name, payAddress: addr, networkLabel: p.network, token: p.token })));
-          steps.push(step(`${p.name} pays agent ${"ABC"[i]} into the shielded pool`, "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`));
+          steps.push(guardPreviewStep());
+          steps.push(step(`Preview the payout request message for agent ${"ABC"[i]} (PREVIEW only — virtual payer; not copied or sent)`, "platform", buildPayoutRequest({ platformName: p.name, payAddress: addr, networkLabel: p.network, token: p.token })));
+          steps.push(step(`Simulated: ${p.name} pays agent ${"ABC"[i]} into the shielded pool (internal transfer — simulation only)`, "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`));
         });
         const model = simulateShieldedPayout({ amount: P1.amount, token: P1.token, network: P1.networkId, payAddress: c.pay.agentB });
-        return { steps, guidance: mvpGuidance(model), flags: { crossPlatformLinked: false }, model, addressChecks: [] };
+        return { steps, guidance: mvpGuidance(model), flags: { crossPlatformLinked: false }, model, guard: previewGuard(), addressChecks: [] };
       },
     },
     visibility: ["income_history_visible", "cross_platform_linkable"],
@@ -580,11 +620,13 @@ const scenarios = [
           steps: [
             step("Validate the forwarded Pay Address with isValidPayAddress before release", "private", "✗ rejected 2/2 — integrity check failed; ask the sender to re-share"),
             step("Re-validate the re-shared Pay Address and decode the four public keys", "private", "✓ valid · authority/discovery/encryption/nullifier keys decoded"),
-            step("Send the payout request message", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
+            guardPreviewStep(),
+            step("Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
           ],
           guidance: mvpGuidance(model),
           flags: { crossPlatformLinked: false },
           model,
+          guard: previewGuard(),
           addressChecks: checks,
           validControl: { kind: "valid_control", ...runCheck(mvpValidate, t.valid_control) },
         };
@@ -615,14 +657,16 @@ const scenarios = [
         return {
           steps: [
             step("Generate an AnomaPay Pay Address (fresh keyring)", "private", `${c.pay.main} · isValidPayAddress=true · 184 chars`),
-            step("Send the payout request message", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
-            step("Platform pays into the shielded pool (internal transfer)", "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`),
+            guardPreviewStep(),
+            step("Preview the payout request message (PREVIEW only — virtual payer; not copied or sent)", "platform", buildPayoutRequest({ platformName: P1.name, payAddress: c.pay.main, networkLabel: P1.network, token: P1.token })),
+            step("Simulated: platform pays into the shielded pool (internal transfer — simulation only)", "chain", `Protocol Adapter ↔ transaction service · proof ${model.ids.transferId} · amount encrypted · sender not shown · receiver not shown`),
             step("Share the parties-view payment statement with the sponsor (amount + payment reference, no public tx link)", "platform", `Payment ref ${model.ids.transferId} · ${P1.amount} ${P1.token} · parties: ${P1.name} treasury + Pay Address ${shorten(c.pay.main, 10, 6)}`),
             step("Unshield to the agent's EVM wallet to move the funds (visible on-chain, as documented)", "chain", `Withdrawal ${model.ids.burnId} · to ${c.w} · ${P1.amount} ${P1.token}`),
           ],
           guidance: mvpGuidance(model),
           flags: { crossPlatformLinked: false },
           model,
+          guard: previewGuard(),
           addressChecks: [],
         };
       },
@@ -689,6 +733,8 @@ function scoreRun(scenario, arm, run) {
     step_list: run.steps.map((s) => ({ action: s.action, channel: s.channel })),
     address_checks: addressChecks,
     validation_control: run.validControl || null,
+    guard_status: run.guard ? run.guard.status : null,
+    guard: run.guard || null,
   };
 }
 
@@ -741,6 +787,7 @@ for (const sc of scenarios) {
       step_list: scored.step_list,
       address_checks: scored.address_checks,
       validation_control: scored.validation_control,
+      guard_status: scored.guard_status,
       automation_time_ms: timing,
     };
   }
@@ -796,13 +843,14 @@ const output = {
     mvp: {
       id: "mvp",
       name: "Agent Payout Page (AnomaPay SDK)",
-      description: "Pick the payer in the Who Pays Agents list, generate an AnomaPay Pay Address with @anomaorg/anoma-app-sdk in the browser, validate it with isValidPayAddress, hand over the payout request / anoma-payout-profile/1 JSON, and read the public-vs-parties privacy view.",
+      description: "Pick the payer in the Who Pays Agents list, generate an AnomaPay Pay Address with @anomaorg/anoma-app-sdk in the browser, validate it with isValidPayAddress, run the payout guard (site/payout-guard.mjs: assessPayout → BLOCKED / INVALID / UNCONFIRMED / PREVIEW), preview the payout request / anoma-payout-profile/1 JSON only when PREVIEW, and read the public-vs-parties privacy view.",
       sdk: "@anomaorg/anoma-app-sdk@" + sdkVersion,
       assumptions: [
         "Pay Addresses are generated with the real SDK from public demo seeds (never for real funds); a fresh keyring is used per platform or agent.",
         "The privacy model is the published AnomaPay privacy guarantees (docs.anoma.net/anoma-pay-privacy-guarantees, accessed 2026-12-30) as encoded in the page's step-4 simulator.",
         "An internal (shielded → shielded) transfer hides amount, sender and receiver; shielding / unshielding, the pool total, the transfer's existence, service-side witness data and timing correlation remain visible — all disclosed in the page's guidance and counted in the misunderstanding metric.",
         "For S10 the agent unshields to its EVM wallet to move the funds, so that withdrawal is counted as one exposure (the model does not hide unshielding).",
+        "Every MVP payout request passes the payout guard (site/payout-guard.mjs assessPayout({ sameSupportedRoute, payerSupportsPayAddress, sdkValid })). The three fictional benchmark payers are virtual preview payers: the route is USDC on BNB Smart Chain (supported) and the payer is marked as accepting a Pay Address — so an SDK-valid address returns PREVIEW (simulation only; request preview, not copied or sent) and a mutated address returns INVALID (generation/copy disabled). A real WPA platform is UNCONFIRMED (payer acceptance not confirmed), and a non-V1 route such as USDC on Base is BLOCKED.",
       ],
     },
   },
@@ -823,9 +871,22 @@ const output = {
       "Share of injected malformed receive addresses (1-character change, adjacent swap, truncation, extra character, free text, chat-wrapped text) rejected before any payout is sent. Valid-address controls are reported separately as false positives.",
     visibility_misunderstandings:
       "Number of visibility facts a public observer can objectively learn from the artifacts the workflow shared, that the workflow's own guidance does not disclose (exposed && !disclosed). Counted from the actual generated artifacts and guidance text, not from an opinion survey.",
-    steps: "Number of operator/automation actions executed in the scenario.",
+    steps: "Number of operator/automation actions executed in the scenario — for the MVP arm this includes the payout-guard step in every scenario: 13 PREVIEW guard steps (one in each single-payout scenario, three each in S05 and S08) plus 1 INVALID guard step in S02 — 14 in total, taking MVP steps from 45 (pre-guard run) to 59.",
     time_ms:
       "Wall-clock time to execute the scripted workflow on this machine (median of 30 runs after 3 warm-ups). Automation basis only — includes the real SDK validation calls in the MVP arm; it is not human task time.",
+  },
+  guard_model: {
+    module: "site/payout-guard.mjs",
+    function: "assessPayout({ sameSupportedRoute, payerSupportsPayAddress, sdkValid })",
+    statuses: ["BLOCKED", "UNCONFIRMED", "INVALID", "PREVIEW"],
+    policy: {
+      BLOCKED: "unsupported chain/network — generation, copy, download and simulation disabled",
+      INVALID: "SDK isValidPayAddress failed — generation, copy, download and simulation disabled",
+      UNCONFIRMED: "token+chain match, payer acceptance not confirmed — generation, copy, download and simulation disabled",
+      PREVIEW: "virtual payer + supported route + SDK-valid address — simulation only (preview message allowed; copy/download disabled)",
+    },
+    benchmark_payers: "virtual preview payers (USDC on BNB Smart Chain; payer marked as accepting a Pay Address) — the benchmark is not a real payout",
+    per_scenario: outScenarios.map((s) => ({ id: s.id, mvp_guard_status: s.mvp.guard_status })),
   },
   totals: {
     baseline: totalsFor("baseline"),

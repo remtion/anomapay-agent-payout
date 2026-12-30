@@ -57,12 +57,42 @@ export function shorten(value, head = 10, tail = 6) {
 /**
  * Compare one Who Pays Agents entry with the AnomaPay V1 network + token list.
  * Returns a 'fit' the page can explain honestly:
- *   direct        recorded network is supported and a supported token is mentioned
+ *   route-match   recorded network AND token are both on the AnomaPay V1 lists — this is
+ *                 only a route match: whether the payer actually accepts a Pay Address is
+ *                 still UNCONFIRMED (no payer in the index has confirmed it)
  *   network-only  supported network, token unclear
  *   token-only    token mentioned, network not on the supported list
  *   none          recorded payout is on another rail/chain (or non-token: points, XP…)
  *   unknown       no payout fact recorded
+ *
+ * Every returned object carries `routeSupported` (true only for 'route-match') so that
+ * payout-guard.mjs can decide BLOCKED / UNCONFIRMED without re-reading the prose.
  */
+
+/** A clearly-labelled virtual payer used only for the PREVIEW walkthrough (not a real platform). */
+export const VIRTUAL_PREVIEW_PAYER = Object.freeze({
+  id: "virtual-preview-payer",
+  name: "Virtual preview payer (simulated — not a real platform)",
+  url: "",
+  category: "preview",
+  status: "preview_only",
+  agents_allowed: "n/a",
+  payout_observed: "none",
+  checked_at: "—",
+  gates: [],
+  virtual: true,
+  payerSupportsPayAddress: true,
+  payout: {
+    rail: "USDC on BNB Smart Chain",
+    chain: "bsc",
+    chain_id: "eip155:56",
+    status: "preview_only",
+    amount_band: null,
+    expected_by: null,
+    claim_deadline: null,
+    promised: "Virtual preview payer — simulation only. No funds, no real platform, no real payout.",
+  },
+});
 function hasWord(hay, word) {
   const w = word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp("(^|[^a-z0-9])" + w + "($|[^a-z0-9])", "i").test(hay);
@@ -100,43 +130,58 @@ export function classifyPlatform(entry) {
   const noRecord = !p.rail && !p.chain && !p.promised;
 
   if (noRecord) {
-    return { fit: "unknown", network, token, note: "No payout fact recorded for this entry yet." };
+    return { fit: "unknown", routeSupported: false, network, token, note: "No payout fact recorded for this entry yet. The guard keeps payout request generation and copy disabled (BLOCKED)." };
   }
   if (network && token) {
+    if (entry && entry.virtual === true) {
+      return {
+        fit: "route-match",
+        routeSupported: true,
+        network,
+        token,
+        via: chain ? "chain" : "rail",
+        virtual: true,
+        note: `Virtual preview payer (simulated — not a real platform): ${token} on ${network.label} matches AnomaPay V1 and this simulated payer accepts a Pay Address. PREVIEW only — simulation, not a real payout.`,
+      };
+    }
     return {
-      fit: "direct",
+      fit: "route-match",
+      routeSupported: true,
       network,
       token,
       via: chain ? "chain" : "rail",
-      note: chain
-        ? `Recorded payout: ${token} on ${network.label}. Ask the platform to send it to your AnomaPay Pay Address on ${network.label}.`
-        : `The recorded rail mentions ${token} on ${network.label}. Confirm the platform can pay ${token} on ${network.label}, then hand over your AnomaPay Pay Address.`,
+      note: `Recorded payout: ${token} on ${network.label} — both are on AnomaPay V1's supported lists. That is only a route match: whether this payer will actually send to an AnomaPay Pay Address is UNCONFIRMED (no payer in the index has confirmed it). The guard keeps payout request generation and copy disabled until the payer confirms.`,
     };
   }
   if (network) {
     return {
       fit: "network-only",
+      routeSupported: false,
       network,
       token: null,
       via: chain ? "chain" : "rail",
-      note: `${network.label} is an AnomaPay network, but the recorded payout does not name a supported token. Ask the platform which token it sends and whether it is one of: ${ANOMAPAY.tokens.join(", ")}.`,
+      note: `${network.label} is an AnomaPay network, but the recorded payout does not name a supported token — the route is not confirmed (BLOCKED; no Pay Address hand-off). Ask the platform which token it sends and whether it is one of: ${ANOMAPAY.tokens.join(", ")}.`,
     };
   }
   if (token) {
+    const rawWhere = p.chain ? String(p.chain) : (p.rail || "another network");
+    const where = rawWhere.charAt(0).toUpperCase() + rawWhere.slice(1);
     return {
       fit: "token-only",
+      routeSupported: false,
       network: null,
       token,
       via: "rail",
-      note: `${token} is an AnomaPay token, but the recorded payout is not on an AnomaPay V1 network (Ethereum, BNB Smart Chain, Arbitrum, Monad, Stable). Ask the platform to pay ${token} on a supported network, or receive it first and shield it in the AnomaPay app.`,
+      note: `BLOCKED — ${token} is an AnomaPay V1 token, but the recorded payout is on ${where}, which is not one of AnomaPay V1's networks (Ethereum, BNB Smart Chain, Arbitrum, Monad, Stable). No Pay Address hand-off for this route, and a normal transfer on ${where} is not an AnomaPay receipt. Ask the platform to pay ${token} on a supported network, or receive it first and shield it in the AnomaPay app later.`,
     };
   }
   return {
     fit: "none",
+    routeSupported: false,
     network: null,
     token: null,
     via: null,
-    note: `This platform's recorded payout is on another rail or chain (${p.rail || p.chain || "not a token payout"}). You can still receive there and shield it in the AnomaPay app, or ask the platform for USDC on a supported network.`,
+    note: `BLOCKED — this platform's recorded payout is on another rail or chain (${p.rail || p.chain || "not a token payout"}), not an AnomaPay V1 route. No Pay Address hand-off. You can still receive there and shield it in the AnomaPay app, or ask the platform for USDC on a supported network.`,
   };
 }
 
@@ -241,8 +286,10 @@ export function simulateShieldedPayout(input) {
           { label: "Receiver identity", value: "known only to the sender", sees: "hidden" },
         ],
         partyView: [
-          { label: "From", value: `${senderLabel} (Pay Address ${payShort})` },
-          { label: "To", value: `${agentLabel} — ${payShort}` },
+          // The sender (payer) and the receiver (agent) are different parties with different
+          // addresses: the payer's deposit wallet vs. the agent's Pay Address.
+          { label: "From", value: `${senderLabel} · deposit wallet ${depShort}` },
+          { label: "To", value: `${agentLabel} — Pay Address ${payShort}` },
           { label: "Amount", value: `${amt} ${token}` },
           { label: "Who can decrypt this note", value: "the sender and the agent only" },
           { label: "What this step leaks", value: "That a shielded transfer happened — not who paid whom or how much." },

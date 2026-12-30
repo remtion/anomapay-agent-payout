@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T11:09:01.144Z",
+  "generated_at": "2026-12-30T23:13:42.903Z",
   "checks": [
     {
       "name": "SDK createUserKeyringFromIkm + encodePayAddress produces a Pay Address",
@@ -49,6 +49,25 @@
       "pass": true
     },
     {
+      "name": "payout guard BLOCKED for Taskmarket (USDC on Base) even with an SDK-valid address",
+      "pass": true,
+      "detail": "status BLOCKED · allow {\"generatePreview\":false,\"copyMessage\":false,\"copyProfile\":false,\"downloadProfile\":false,\"simulate\":false}"
+    },
+    {
+      "name": "payout guard UNCONFIRMED for a matching token+chain when payer acceptance is unknown",
+      "pass": true,
+      "detail": "qie-hackathon: UNCONFIRMED"
+    },
+    {
+      "name": "payout guard INVALID when the SDK address check fails",
+      "pass": true
+    },
+    {
+      "name": "payout guard PREVIEW allows simulation only (virtual payer)",
+      "pass": true,
+      "detail": "status PREVIEW · allow {\"generatePreview\":true,\"copyMessage\":false,\"copyProfile\":false,\"downloadProfile\":false,\"simulate\":true}"
+    },
+    {
       "name": "payout request contains the Pay Address and network",
       "pass": true
     },
@@ -69,6 +88,11 @@
       "pass": true
     },
     {
+      "name": "simulator shows two different shortened addresses for sender and receiver",
+      "pass": true,
+      "detail": "from Platform treasury · deposit wallet 0x7A3 · to ay Address 4G8YcBanQx…vnnx5d"
+    },
+    {
       "name": "simulation is labelled simulated and cites the privacy model",
       "pass": true
     },
@@ -85,6 +109,10 @@
       "pass": true
     },
     {
+      "name": "built file exists: site/payout-guard.mjs",
+      "pass": true
+    },
+    {
       "name": "built file exists: site/styles.css",
       "pass": true
     },
@@ -94,6 +122,14 @@
     },
     {
       "name": "built file exists: site/vendor/assets/index_bg.wasm",
+      "pass": true
+    },
+    {
+      "name": "first screen has the 'Try a real payout mismatch' scenario; keep-session is OFF by default",
+      "pass": true
+    },
+    {
+      "name": "step-3 request buttons and simulate start disabled in the HTML",
       "pass": true
     },
     {
@@ -147,9 +183,9 @@
     "anoma_fit_counts": {
       "none": 265,
       "token-only": 91,
-      "direct": 5
+      "route-match": 5
     },
-    "directSamples": [
+    "routeMatchSamples": [
       {
         "id": "qie-hackathon",
         "name": "QIE Hackathon 4.0 (3.0 paid 7,000 USDT)",
@@ -191,6 +227,80 @@
         "token": "ETH"
       }
     ]
+  },
+  "guard": {
+    "taskmarket": {
+      "status": "BLOCKED",
+      "reason": "unsupported_route",
+      "headline": "BLOCKED — this payout route is not supported by AnomaPay V1",
+      "message": "The recorded payout is not a supported token on one of AnomaPay V1's five networks (Ethereum, BNB Smart Chain, Arbitrum, Monad, Stable). Do not send a Pay Address for this route. Payout request generation, copy and download are disabled.",
+      "inputs": {
+        "sameSupportedRoute": false,
+        "payerSupportsPayAddress": true,
+        "sdkValid": true
+      },
+      "allow": {
+        "generatePreview": false,
+        "copyMessage": false,
+        "copyProfile": false,
+        "downloadProfile": false,
+        "simulate": false
+      }
+    },
+    "routeMatchSample": {
+      "status": "UNCONFIRMED",
+      "reason": "payer_acceptance_unconfirmed",
+      "headline": "UNCONFIRMED — the route matches, but the payer has not confirmed it accepts an AnomaPay Pay Address",
+      "message": "The recorded token and network match AnomaPay V1, and the Pay Address is valid — but no payer in the index has confirmed it will send to an AnomaPay Pay Address. Do not generate or copy a payout request until the payer confirms. A matching token and chain alone is not a confirmed payout route.",
+      "inputs": {
+        "sameSupportedRoute": true,
+        "payerSupportsPayAddress": false,
+        "sdkValid": true
+      },
+      "allow": {
+        "generatePreview": false,
+        "copyMessage": false,
+        "copyProfile": false,
+        "downloadProfile": false,
+        "simulate": false
+      }
+    },
+    "invalid": {
+      "status": "INVALID",
+      "reason": "sdk_validation_failed",
+      "headline": "INVALID — the Pay Address failed the SDK's local check",
+      "message": "A Pay Address must pass isValidPayAddress() before anything can be generated (a one-character typo, a wrong length or a missing address fails it). Generate a fresh Pay Address in step 2. Generation and copy are disabled.",
+      "inputs": {
+        "sameSupportedRoute": true,
+        "payerSupportsPayAddress": true,
+        "sdkValid": false
+      },
+      "allow": {
+        "generatePreview": false,
+        "copyMessage": false,
+        "copyProfile": false,
+        "downloadProfile": false,
+        "simulate": false
+      }
+    },
+    "preview": {
+      "status": "PREVIEW",
+      "reason": "virtual_payer_preview",
+      "headline": "PREVIEW — virtual (simulated) payer, simulation only — not a real payout",
+      "message": "A virtual payer, a supported AnomaPay V1 route and an SDK-valid Pay Address. This is a preview only — not a real payout: only the simulation runs (plus a clearly-labelled preview message). Copy and download stay disabled; no funds move and nothing is sent.",
+      "inputs": {
+        "sameSupportedRoute": true,
+        "payerSupportsPayAddress": true,
+        "sdkValid": true
+      },
+      "allow": {
+        "generatePreview": true,
+        "copyMessage": false,
+        "copyProfile": false,
+        "downloadProfile": false,
+        "simulate": true
+      }
+    }
   },
   "demo": {
     "summary": {
@@ -245,7 +355,7 @@
         "visibility_misunderstandings": 11,
         "visibility_misunderstanding_rate": 0.4783,
         "steps": 36,
-        "automation_time_ms_median_total": 0.0108
+        "automation_time_ms_median_total": 0.0122
       },
       "mvp": {
         "privacy_exposure_choices": 1,
@@ -258,8 +368,8 @@
         "visibility_questions": 27,
         "visibility_misunderstandings": 0,
         "visibility_misunderstanding_rate": 0,
-        "steps": 45,
-        "automation_time_ms_median_total": 0.4053
+        "steps": 59,
+        "automation_time_ms_median_total": 0.4268
       }
     },
     "scenarios": [

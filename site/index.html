@@ -38,6 +38,13 @@
       <li><b id="stat-sdk">SDK 2.0.1</b><span>@anomaorg/anoma-app-sdk · WASM in this tab</span></li>
       <li><b>3 steps</b><span>shield → pay → unshield</span></li>
     </ul>
+
+    <div class="scenario-cta">
+      <button id="btn-try-mismatch" class="primary">Try a real payout mismatch</button>
+      <button id="btn-try-preview" class="ghost">Preview the allowed path (virtual payer)</button>
+      <span class="muted small">4 steps, one click: Taskmarket · USDC on Base → SDK-valid Pay Address → guard verdict <b>BLOCKED</b> → request/copy/download disabled.</span>
+    </div>
+    <div id="mismatch-result" class="scenario hidden" aria-live="polite"></div>
   </section>
 
   <!-- STEP 1 -->
@@ -86,14 +93,16 @@
     <div class="row">
       <button id="btn-generate" class="primary">Generate Pay Address</button>
       <button id="btn-demo-seed" class="ghost" title="Deterministic demo keyring from a public string — for reproducible screenshots and tests only, never for real funds.">Use demo seed (unsafe, for screenshots)</button>
-      <label class="check"><input type="checkbox" id="keep-session" checked> Keep keyring in this tab's sessionStorage</label>
+      <label class="check"><input type="checkbox" id="keep-session"> Keep keyring in this tab's sessionStorage (off by default)</label>
     </div>
+    <p id="pay-reset-note" class="note hidden" aria-live="polite"></p>
 
     <div id="pay-result" class="pay-result hidden">
       <div class="addr-row">
         <code id="pay-address" class="addr" aria-label="Your AnomaPay Pay Address"></code>
-        <button id="btn-copy-address" class="ghost small">Copy</button>
+        <button id="btn-copy-address" class="ghost small" disabled>Copy</button>
       </div>
+      <p id="pay-kind" class="pay-kind hidden"></p>
       <p class="muted small" id="pay-meta"></p>
       <details id="pubkeys">
         <summary>Show the four public keys encoded in this address</summary>
@@ -116,21 +125,27 @@
       <span class="step-num">3</span>
       <div>
         <h2>Hand it to the platform</h2>
-        <p class="step-sub">Paste this where the platform asks for your payout address. No public wallet, no link to your other income.</p>
+        <p class="step-sub">The payout guard decides whether a request may exist at all: unsupported route → <b>BLOCKED</b>, bad/missing address → <b>INVALID</b>, route match without payer confirmation → <b>UNCONFIRMED</b>. Only a virtual preview payer reaches <b>PREVIEW</b> — simulation only, never copied or sent.</p>
       </div>
     </div>
     <div id="fit-callout" class="callout neutral">Pick a platform in step 1 to see how it fits AnomaPay V1.</div>
+    <div id="guard-verdict" class="guard-verdict neutral" aria-live="polite"><b>Guard idle.</b> Pick a payer in step 1.</div>
     <div class="grid2">
       <div>
         <h3>Payout request message</h3>
-        <pre id="request-text" class="snippet">Generate a Pay Address first.</pre>
-        <button id="btn-copy-request" class="ghost small">Copy message</button>
+        <pre id="request-text" class="snippet">No payout request generated.</pre>
+        <div class="btn-row">
+          <button id="btn-gen-request" class="ghost small" disabled>Generate payout request (preview only)</button>
+          <button id="btn-copy-request" class="ghost small" disabled>Copy message</button>
+        </div>
       </div>
       <div>
         <h3>Agent payout profile <span class="muted small">(JSON)</span></h3>
         <pre id="profile-json" class="snippet small"></pre>
-        <button id="btn-copy-profile" class="ghost small">Copy JSON</button>
-        <button id="btn-download-profile" class="ghost small">Download .json</button>
+        <div class="btn-row">
+          <button id="btn-copy-profile" class="ghost small" disabled>Copy JSON</button>
+          <button id="btn-download-profile" class="ghost small" disabled>Download .json</button>
+        </div>
       </div>
     </div>
   </section>
@@ -148,8 +163,9 @@
       <label>Amount <input id="demo-amount" type="text" value="25.00" inputmode="decimal" size="8"></label>
       <label>Token <select id="demo-token"></select></label>
       <label>Network <select id="demo-network"></select></label>
-      <button id="btn-run-demo" class="primary">Run demo payout</button>
+      <button id="btn-run-demo" class="primary" disabled>Run demo payout</button>
     </div>
+    <p id="sim-guard-note" class="small muted">Simulation is enabled only in PREVIEW (virtual payer).</p>
     <div id="demo-output" class="hidden"></div>
     <details class="caveats">
       <summary>What this model does <em>not</em> hide (from AnomaPay's published privacy guarantees)</summary>
@@ -170,7 +186,7 @@
     <ol class="real-steps">
       <li><b>Open the AnomaPay app</b> — <a href="https://anomapay.app/" target="_blank" rel="noopener">anomapay.app</a>. No new software or browser extension to install; it works with your existing EVM wallet.</li>
       <li><b>Share your Pay Address</b> — paste the one from step 2 into the platform's payout field, or validate one you already hold.</li>
-      <li><b>Get paid into the shielded pool</b> — when the platform pays a supported token on Ethereum, BNB Smart Chain, Arbitrum, Monad or Stable, the incoming transfer is an internal one: amount and parties stay off the public ledger.</li>
+      <li><b>Get paid into the shielded pool</b> — only when the payer confirms it sends a supported token on Ethereum, BNB Smart Chain, Arbitrum, Monad or Stable to your AnomaPay Pay Address: the incoming transfer is an internal one, so amount and parties stay off the public ledger. A normal transfer to a public wallet on another chain (e.g. USDC on Base) is <b>not</b> an AnomaPay receipt.</li>
       <li><b>Unshield when you want</b> — withdraw to any EVM address you choose. Deposit and withdrawal addresses are visible; the link between them is not on-chain.</li>
     </ol>
     <p class="small note">AnomaPay V1 networks: Ethereum Mainnet, BNB Smart Chain, Arbitrum, Monad, Stable. Tokens: USDC, USDT, USDT0, ETH, XAUm, MON, STABLE, WBTC, XAN. The AnomaPay site adds chains over time — re-check <a href="https://docs.anoma.net/anoma-pay-introduction" target="_blank" rel="noopener">the docs</a> before relying on one.</p>
